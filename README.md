@@ -40,6 +40,8 @@ Meeting notes → AI extraction (JSON) → server validation → human review �
 
 If `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` are not set, the app runs in a clearly labelled **demo mode**: no real login, a role switcher (Demo Admin, Rahul, Priya, Alex), data stored in the browser's `localStorage`. Demo mode is for evaluation only and is **not secure**.
 
+To use demo mode locally even when Supabase credentials are present (for example to demo without email delivery), add `NEXT_PUBLIC_LOCAL_DEMO=1` to `.env.local` and restart `npm run dev`. You get an account picker (no password), seeded meetings and tasks, and the real Gemini extraction. The flag is **ignored in production builds** (`NODE_ENV=production`), so deployed apps always enforce Supabase Auth, JWT verification and RLS. Remove the line to go back to real sign-in. "Reset demo data" in Settings restores the seed.
+
 ## Setup
 
 ```bash

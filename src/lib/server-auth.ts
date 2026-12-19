@@ -1,9 +1,11 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { LOCAL_DEMO } from "./mode";
 import type { Role } from "./types";
 
+// LOCAL_DEMO is always false in production builds, so a deployed server always enforces auth when configured.
 export const supabaseConfigured = () =>
-  Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  !LOCAL_DEMO && Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {

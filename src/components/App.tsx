@@ -4,7 +4,9 @@ import { LayoutDashboard, CalendarDays, ListChecks, UserCheck, Settings, Plus, L
 import { demoStore, isSupabaseMode, remoteStore, supabase, DEMO_PROFILES, type Store } from "@/lib/client-store";
 import type { Meeting, Profile, Task } from "@/lib/types";
 import { Button, cx, ToastProvider } from "./ui";
+import { LOCAL_DEMO } from "@/lib/mode";
 import { AuthScreen } from "./AuthScreen";
+import { DemoLogin } from "./DemoLogin";
 import { Overview, MeetingsView, TasksView, MyTasksView, SettingsView } from "./views";
 import { NewMeeting } from "./NewMeeting";
 
@@ -28,7 +30,7 @@ function Root() {
       const saved = localStorage.getItem("mat-demo-user");
       // localStorage is only readable after mount, so this must run in an effect.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setMe(DEMO_PROFILES.find((p) => p.id === saved) ?? DEMO_PROFILES[0]);
+      setMe(DEMO_PROFILES.find((p) => p.id === saved) ?? null); // no saved choice -> show the demo account picker
       setBooting(false);
       return;
     }
@@ -51,12 +53,26 @@ function Root() {
         <Loader2 className="animate-spin" />
       </div>
     );
-  if (!me) return <AuthScreen />;
+  const pickDemoUser = (p: Profile) => {
+    localStorage.setItem("mat-demo-user", p.id);
+    setMe(p);
+  };
+  if (!me) return isSupabaseMode ? <AuthScreen /> : <DemoLogin onPick={pickDemoUser} />;
   const store = isSupabaseMode ? remoteStore(me) : demoStore(me);
-  return <Shell key={me.id} store={store} onSwitchDemoUser={(p) => { localStorage.setItem("mat-demo-user", p.id); setMe(p); }} />;
+  return (
+    <Shell
+      key={me.id}
+      store={store}
+      onSwitchDemoUser={pickDemoUser}
+      onDemoSignOut={() => {
+        localStorage.removeItem("mat-demo-user");
+        setMe(null);
+      }}
+    />
+  );
 }
 
-function Shell({ store, onSwitchDemoUser }: { store: Store; onSwitchDemoUser: (p: Profile) => void }) {
+function Shell({ store, onSwitchDemoUser, onDemoSignOut }: { store: Store; onSwitchDemoUser: (p: Profile) => void; onDemoSignOut: () => void }) {
   const me = store.me;
   const isAdmin = me.role === "admin";
   const [view, setView] = useState<View>(isAdmin ? "overview" : "my");
@@ -144,6 +160,9 @@ function Shell({ store, onSwitchDemoUser }: { store: Store; onSwitchDemoUser: (p
                   </option>
                 ))}
               </select>
+              <button onClick={onDemoSignOut} className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-900">
+                <LogOut size={12} /> Back to account picker
+              </button>
             </label>
           ) : (
             <div className="flex items-center justify-between gap-2">
@@ -163,7 +182,15 @@ function Shell({ store, onSwitchDemoUser }: { store: Store; onSwitchDemoUser: (p
       <main className="min-w-0 flex-1">
         {store.mode === "demo" && (
           <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-            <strong>Demo mode:</strong> Supabase is not configured, so there is no real login and data is stored only in this browser. Role switching is for demonstration and is not secure.
+            {LOCAL_DEMO ? (
+              <>
+                <strong>Local demo mode (development only):</strong> no real login, and data is stored only in this browser. Role switching is for demonstration and is not secure. Production uses Supabase Auth + RLS.
+              </>
+            ) : (
+              <>
+                <strong>Demo mode:</strong> Supabase is not configured, so there is no real login and data is stored only in this browser. Role switching is for demonstration and is not secure.
+              </>
+            )}
           </div>
         )}
         <div className="flex h-14 items-center border-b border-zinc-200 bg-white px-4 md:hidden">
