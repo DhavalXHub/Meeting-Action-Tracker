@@ -45,3 +45,6 @@ next-env.d.ts
 # local credential files
 supabase_gemini.env
 *.env
+supabase_gemini.env.txt
+*.env.txt
+.vercel

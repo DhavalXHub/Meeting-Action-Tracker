@@ -56,7 +56,7 @@ export function parseModelOutput(text: string): ExtractedTask[] {
 }
 
 async function geminiExtract(notes: string, meetingDate: string, apiKey: string): Promise<ExtractedTask[]> {
-  const preferred = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const preferred = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   try {
     return await geminiCall(preferred, notes, meetingDate, apiKey);
   } catch (e) {
@@ -102,7 +102,12 @@ async function geminiCall(model: string, notes: string, meetingDate: string, api
   });
   if (!res.ok) throw new ProviderError(res.status);
   const data = await res.json();
-  const text: string = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+  // Skip "thought" parts; only the visible answer text is JSON.
+  const text: string =
+    data?.candidates?.[0]?.content?.parts
+      ?.filter((p: { thought?: boolean }) => !p.thought)
+      .map((p: { text?: string }) => p.text ?? "")
+      .join("") ?? "";
   return parseModelOutput(text);
 }
 
