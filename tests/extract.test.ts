@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { heuristicExtract } from "../src/lib/heuristic";
+import { findDeadline } from "../src/lib/dates";
+import { LlmResponseSchema, ExtractRequestSchema, TaskPatchSchema, CreateMeetingSchema } from "../src/lib/types";
+
+// 2026-12-16 is a Wednesday.
+const MEETING = "2026-12-16";
+
+test("TEST 1: single task with owner and relative deadline", () => {
+  const t = heuristicExtract("Rahul will complete payment integration by Friday.", MEETING);
+  assert.equal(t.length, 1);
+  assert.equal(t[0].owner_name, "Rahul");
+  assert.equal(t[0].deadline, "2026-12-18");
+  assert.equal(t[0].status, "pending");
+  assert.match(t[0].title, /complete payment integration/i);
+});
+
+test("TEST 2: two tasks, second unassigned with ambiguous deadline", () => {
+  const t = heuristicExtract("Priya will prepare the project presentation. The design team should review the UI next week.", MEETING);
+  assert.equal(t.length, 2);
+  assert.equal(t[0].owner_name, "Priya");
+  assert.equal(t[1].owner_name, null);
+  assert.equal(t[1].deadline, null);
+  assert.equal(t[1].deadline_text, "next week");
+});
+
+test("TEST 3: discussion only yields no tasks", () => {
+  assert.equal(heuristicExtract("We discussed the upcoming product launch.", MEETING).length, 0);
+});
+
+test("explicit action items and urgency", () => {
+  const t = heuristicExtract("Action: Alex to update the API docs by tomorrow (urgent).", MEETING);
+  assert.equal(t.length, 1);
+  assert.equal(t[0].owner_name, "Alex");
+  assert.equal(t[0].deadline, "2026-12-17");
+  assert.equal(t[0].priority, "high");
+});
+
+test("deadline resolution", () => {
+  assert.equal(findDeadline("by next Friday", MEETING)?.date, "2026-12-25");
+  assert.equal(findDeadline("by Monday", MEETING)?.date, "2026-12-21");
+  assert.equal(findDeadline("due Jan 5", MEETING)?.date, "2027-01-05");
+  assert.equal(findDeadline("by 2026-12-30", MEETING)?.date, "2026-12-30");
+  assert.equal(findDeadline("soon", MEETING)?.date, null);
+});
+
+test("malformed LLM payloads are rejected", () => {
+  assert.equal(LlmResponseSchema.safeParse({}).success, false);
+  assert.equal(LlmResponseSchema.safeParse({ tasks: [{ title: "" }] }).success, false);
+  const ok = LlmResponseSchema.safeParse({ tasks: [{ title: "Do X", owner_name: null, deadline: "next week", priority: "bogus" }] });
+  assert.equal(ok.success, true);
+  assert.equal(ok.success && ok.data.tasks[0].deadline, null); // invalid date coerced to null
+  assert.equal(ok.success && ok.data.tasks[0].priority, "medium");
+});
+
+test("input validation", () => {
+  assert.equal(ExtractRequestSchema.safeParse({ notes: "   ", meeting_date: MEETING }).success, false);
+  assert.equal(ExtractRequestSchema.safeParse({ notes: "x", meeting_date: "12/16/2026" }).success, false);
+  assert.equal(TaskPatchSchema.safeParse({ role: "admin" }).success, false); // unknown keys rejected
+  assert.equal(TaskPatchSchema.safeParse({ status: "done" }).success, false);
+  assert.equal(CreateMeetingSchema.safeParse({ title: "m", meeting_date: MEETING, original_notes: "", tasks: [] }).success, false);
+});
