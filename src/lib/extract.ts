@@ -56,7 +56,31 @@ export function parseModelOutput(text: string): ExtractedTask[] {
 }
 
 async function geminiExtract(notes: string, meetingDate: string, apiKey: string): Promise<ExtractedTask[]> {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const preferred = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  try {
+    return await geminiCall(preferred, notes, meetingDate, apiKey);
+  } catch (e) {
+    // If the configured model was retired, retry once with Google's rolling Flash alias.
+    if (e instanceof ProviderError && e.status === 404 && preferred !== "gemini-flash-latest") {
+      return geminiCall("gemini-flash-latest", notes, meetingDate, apiKey);
+    }
+    throw e;
+  }
+}
+
+class ProviderError extends Error {
+  constructor(public status: number) {
+    super(
+      status === 429
+        ? "AI rate limit or quota reached (HTTP 429)"
+        : status === 401 || status === 403
+          ? `AI key was rejected (HTTP ${status}); check GEMINI_API_KEY`
+          : `AI provider error (HTTP ${status})`,
+    );
+  }
+}
+
+async function geminiCall(model: string, notes: string, meetingDate: string, apiKey: string): Promise<ExtractedTask[]> {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
@@ -76,7 +100,7 @@ async function geminiExtract(notes: string, meetingDate: string, apiKey: string)
       generationConfig: { temperature: 0, responseMimeType: "application/json" },
     }),
   });
-  if (!res.ok) throw new Error(`AI provider error (HTTP ${res.status})`);
+  if (!res.ok) throw new ProviderError(res.status);
   const data = await res.json();
   const text: string = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
   return parseModelOutput(text);
@@ -88,7 +112,8 @@ export async function extractTasks(notes: string, meetingDate: string): Promise<
     try {
       return { tasks: postProcess(await geminiExtract(notes, meetingDate, key), notes), engine: "gemini" };
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "AI extraction failed";
+      const msg =
+        e instanceof Error ? (e.name === "TimeoutError" ? "AI request timed out" : e.message) : "AI extraction failed";
       return {
         tasks: postProcess(heuristicExtract(notes, meetingDate), notes),
         engine: "rule-based",

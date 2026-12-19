@@ -171,7 +171,12 @@ export function NewMeeting({ store, data, refresh, go }: { store: Store; data: D
             <div>
               <h2 className="text-base font-semibold text-zinc-900">Review {drafts.length} extracted task{drafts.length === 1 ? "" : "s"}</h2>
               <p className="text-xs text-zinc-500">
-                Extracted with {meta?.engine === "gemini" ? "Gemini" : "the rule-based parser"}. Nothing is saved until you approve.
+                {meta?.engine === "gemini" ? (
+                  <span className="mr-1 rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700 ring-1 ring-indigo-200">AI · Gemini</span>
+                ) : (
+                  <span className="mr-1 rounded bg-zinc-100 px-1.5 py-0.5 font-medium text-zinc-700 ring-1 ring-zinc-300">Rule-based fallback (not AI)</span>
+                )}
+                Nothing is saved until you approve.
               </p>
             </div>
             <div className="flex gap-2">
