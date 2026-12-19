@@ -20,7 +20,12 @@ export function AuthScreen() {
     const { data, error } =
       mode === "in"
         ? await client.auth.signInWithPassword({ email, password })
-        : await client.auth.signUp({ email, password, options: { data: { full_name: name.trim().slice(0, 120) } } });
+        : await client.auth.signUp({
+            email,
+            password,
+            // Confirmation link returns to whichever origin the user signed up on (localhost or production).
+            options: { data: { full_name: name.trim().slice(0, 120) }, emailRedirectTo: window.location.origin },
+          });
     setBusy(false);
     if (error) return setMsg({ kind: "error", text: error.message });
     if (mode === "up" && !data.session) setMsg({ kind: "info", text: "Check your email to confirm your account, then sign in." });

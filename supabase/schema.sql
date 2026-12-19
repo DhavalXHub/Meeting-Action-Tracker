@@ -167,5 +167,15 @@ end $$;
 revoke all on function public.create_meeting_with_tasks(text, date, text, jsonb) from public, anon;
 grant execute on function public.create_meeting_with_tasks(text, date, text, jsonb) to authenticated;
 
+-- Backfill: accounts created before the sign-up trigger existed have no profile and would be
+-- locked out ("No profile found"). Safe to re-run; only inserts missing profiles.
+insert into public.profiles (id, email, full_name, role)
+select u.id, u.email,
+       coalesce(nullif(u.raw_user_meta_data->>'full_name', ''), split_part(u.email, '@', 1)),
+       case when exists (select 1 from public.admin_emails a where lower(a.email) = lower(u.email)) then 'admin' else 'employee' end
+from auth.users u
+where not exists (select 1 from public.profiles p where p.id = u.id)
+on conflict do nothing;
+
 -- If the admin already signed up before being added to admin_emails:
 -- update public.profiles set role = 'admin' where email = 'you@example.com';
