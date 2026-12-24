@@ -86,4 +86,4 @@ Rounds 5 and 6 found nothing critical, high or medium.
 |---|---|---|
 | Medium | If loading failed right after a workspace was made, the button stayed grey without a message | Fixed: it says so, and trying again opens the same workspace; browser test |
 
-It was found while looking into one Firefox test that failed once on GitHub. The failure could not be repeated, so it is not certain that this was the cause.
+It was found while looking into a Firefox test that kept failing on GitHub. The failures had another cause: on Linux, Firefox under test lost the press of a mouse click that came about a tenth of a second after another one, so the page only saw the release. The tests now send that form with Enter, and 288 repeated runs passed.

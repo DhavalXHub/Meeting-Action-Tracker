@@ -35,8 +35,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:e2e
-      - if: failure()
-        run: python3 scripts/show-failures.py
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5

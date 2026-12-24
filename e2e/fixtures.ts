@@ -40,7 +40,8 @@ export async function signIn(page: Page, email: string) {
 export async function newTeam(page: Page, owner = "Asha Mehta", workspace = "Checkout team") {
   const email = await signUp(page, owner);
   await page.getByLabel("Workspace name").fill(workspace);
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  // Sent with Enter: on Linux, Firefox can lose the press of a mouse click that follows another within a tenth of a second.
+  await page.getByLabel("Workspace name").press("Enter");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   return email;
 }

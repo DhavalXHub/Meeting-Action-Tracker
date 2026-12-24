@@ -250,7 +250,7 @@ test.describe("when the server fails", () => {
     await signUp(page, "Asha Mehta");
     await page.getByLabel("Workspace name").fill("Checkout team");
     await page.route("**/api/account", (r) => r.fulfill(broken));
-    await page.getByRole("button", { name: "Create workspace" }).click();
+    await page.getByLabel("Workspace name").press("Enter");
     await expect(page.getByText("Something went wrong on our side")).toBeVisible();
     await page.unroute("**/api/account");
     await page.getByRole("button", { name: "Create workspace" }).click();
