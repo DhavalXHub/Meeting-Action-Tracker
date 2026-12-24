@@ -36,3 +36,13 @@ for (const [size, viewport] of Object.entries({ phone: { width: 375, height: 800
         await expect(page.getByRole("dialog")).toHaveCount(0);
       });
     });
+
+test.describe("a wrong address", () => {
+  test.use({ allowedErrors: /404/ });
+  test("shows a page that leads back", async ({ page }) => {
+    await page.goto("/no-such-page");
+    await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
+    await page.getByRole("link", { name: "Go to the start" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  });
+});
