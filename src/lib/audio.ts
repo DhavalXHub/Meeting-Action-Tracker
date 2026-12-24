@@ -4,6 +4,8 @@ export const RATE = 16_000;
 const PIECE_SECONDS = 115;
 const LOOK_BACK_SECONDS = 15;
 export const MAX_MINUTES = 30;
+/** A recording stopped at the limit is always slightly longer than it. */
+export const tooLong = (seconds: number) => seconds > (MAX_MINUTES + 1.5) * 60;
 
 const loudness = (samples: Float32Array) => Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / (samples.length || 1));
 
@@ -57,7 +59,7 @@ export async function readAudio(file: Blob): Promise<Float32Array> {
   const audio = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await file.arrayBuffer()).catch(() => {
     throw new Error("Your browser cannot read this audio file. Try an MP3, M4A or WAV file.");
   });
-  if (audio.duration > MAX_MINUTES * 60) throw new Error(`This recording is longer than ${MAX_MINUTES} minutes, which is all the free limit allows. Use a shorter one.`);
+  if (tooLong(audio.duration)) throw new Error(`This recording is longer than ${MAX_MINUTES} minutes, which is all the free limit allows. Use a shorter one.`);
   const mixed = audio.getChannelData(0).slice();
   for (let c = 1; c < audio.numberOfChannels; c++) audio.getChannelData(c).forEach((x, i) => (mixed[i] += x));
   return mixed.map((x) => x / audio.numberOfChannels);

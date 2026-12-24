@@ -38,7 +38,7 @@ test("a team works through a meeting together", async ({ page, browser }) => {
   await rahul.getByText(/^History/).click();
   await expect(rahul.getByText(/Asha Mehta changed the deadline from .* to .*2030/)).toBeVisible();
 
-  // Removing Rahul hands over the work, and the old invitation no longer lets anyone in once cancelled.
+  // Removing Rahul hands over the work, and the link they came with no longer lets anyone in.
   await page.getByRole("link", { name: "People" }).click();
   await page.getByRole("button", { name: "Edit Rahul Sharma" }).click();
   await page.getByRole("button", { name: "Remove from workspace" }).click();
@@ -46,7 +46,6 @@ test("a team works through a meeting together", async ({ page, browser }) => {
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByText("Rahul Sharma was removed")).toBeVisible();
   await expect(page.getByRole("link", { name: "2 open" })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel invitation for anyone with the link" }).click();
   await expect(page.getByText("Open invitations")).toHaveCount(0);
   await rahul.goto("/");
   await expect(rahul.getByRole("heading", { name: "Welcome, Rahul Sharma" })).toBeVisible();
@@ -98,6 +97,63 @@ test("a recording becomes notes", async ({ page, browserName }) => {
   await page.getByRole("button", { name: "Stop and write it down" }).click();
   await expect(page.getByLabel("Notes or transcript")).toHaveValue("Rahul will book the hall by Friday.");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("closing the recording window stops the old recording, also when another one starts", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "this test browser has no pretend microphone");
+  await newTeam(page);
+  await page.getByRole("link", { name: "New meeting" }).click();
+  let answerFirst = () => {};
+  const first = new Promise<void>((resolve) => (answerFirst = resolve));
+  let asked = 0;
+  await page.route("**/api/transcribe", async (r) => {
+    const text = ++asked === 1 ? "The wrong recording." : "The right recording.";
+    if (asked === 1) await first;
+    await r.fulfill({ json: { text } });
+  });
+  const record = async () => {
+    await page.getByRole("button", { name: "Use audio" }).click();
+    await page.getByLabel(/Everyone being recorded/).check();
+    await page.getByRole("button", { name: "Start recording" }).click();
+    await expect(page.getByText("Recording: 0:02")).toBeVisible();
+  };
+  await record();
+  await page.getByRole("button", { name: "Stop and write it down" }).click();
+  await expect(page.getByText("Writing it down: part 1 of 1")).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await record();
+  const done = page.waitForResponse("**/api/transcribe");
+  answerFirst();
+  await done;
+  await page.getByRole("button", { name: "Stop and write it down" }).click();
+  await expect(page.getByLabel("Notes or transcript")).toHaveValue("The right recording.");
+});
+
+test("an invitation survives the trip through a confirmation email, but not being cancelled", async ({ page, browser }) => {
+  await newTeam(page);
+  const { link } = await join(browser, page, "Rahul Sharma");
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(link);
+  await expect(visitor.getByRole("heading", { name: "Join Checkout team" })).toBeVisible();
+  // The account service sends people back with its own values after "#".
+  await visitor.goto("/privacy");
+  await visitor.goto("/join#error=access_denied&error_code=otp_expired");
+  await expect(visitor.getByRole("heading", { name: "Join Checkout team" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel invitation for anyone with the link" }).click();
+  await expect(page.getByText("Open invitations")).toHaveCount(0);
+  await visitor.reload();
+  await expect(visitor.getByRole("heading", { name: "This invitation cannot be used" })).toBeVisible();
+});
+
+test("people who give up their own admin role see the member screens at once", async ({ page, browser }) => {
+  await newTeam(page);
+  await join(browser, page, "Rahul Sharma");
+  await page.reload();
+  await page.getByLabel("Role of Rahul Sharma").selectOption({ label: "Owner" });
+  await expect(page.getByText("Rahul Sharma is now an owner")).toBeVisible();
+  await page.getByLabel("Role of Asha Mehta").selectOption({ label: "Member" });
+  await expect(page.getByText("Only admins can manage people")).toBeVisible();
+  await expect(page.getByRole("link", { name: "New meeting" })).toHaveCount(0);
 });
 
 test("search finds words in notes and decisions", async ({ page }) => {
@@ -166,6 +222,21 @@ test.describe("when the server fails", () => {
     await page.getByRole("button", { name: "Complete Send the budget" }).click();
     await expect(page.getByText("Something went wrong on our side")).toBeVisible();
     await expect(page.getByRole("button", { name: "Complete Send the budget" })).toBeVisible();
+  });
+  test("adding what was missed can be tried again without adding it twice", async ({ page }) => {
+    await newTeam(page);
+    await saveMeeting(page, "Launch call", NOTES);
+    await page.getByRole("button", { name: "Look for anything missed" }).click();
+    await page.getByRole("button", { name: "Add a task" }).click();
+    await page.getByLabel("Task", { exact: true }).fill("Order the cake");
+    await page.getByLabel(/Optional\. Shown on/).fill("A short call.");
+    await page.route("**/api/meetings/*", (r) => (r.request().method() === "PATCH" ? r.fulfill(broken) : r.continue()));
+    await page.getByRole("button", { name: "Add 1 task" }).click();
+    await expect(page.getByText("Something went wrong on our side")).toBeVisible();
+    await page.unroute("**/api/meetings/*");
+    await page.getByRole("button", { name: "Add 1 task" }).click();
+    await expect(page.getByText("Added 1 task")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Order the cake/ })).toHaveCount(1);
   });
   test("an account that does not load is explained and can be retried", async ({ page }) => {
     await page.route("**/api/account", (r) => r.fulfill(broken));

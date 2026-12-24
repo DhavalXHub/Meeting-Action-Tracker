@@ -91,7 +91,13 @@ export type BulkChange = { owner_id?: string; deadline?: string; priority?: Prio
 export function BulkBar({ count, onApply, onClear, children }: { count: number; onApply: (change: BulkChange) => void; onClear: () => void; children?: ReactNode }) {
   const { profiles } = useApp();
   const [change, setChange] = useState<BulkChange>({});
-  const set = (key: keyof BulkChange, value: string) => setChange((c) => ({ ...c, [key]: value || undefined }));
+  const set = (key: keyof BulkChange, value: string) => 
+    setChange((c) => {
+      const next = { ...c, [key]: value };
+      // A field that was cleared again must not be sent, or it would clear the tasks too.
+      if (!value) delete next[key];
+      return next;
+    });
   return (
     <div role="group" aria-label="Change selected tasks" className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-md border border-ink bg-surface p-2">
       <span className="px-1 font-medium">{count} selected</span>
@@ -103,7 +109,7 @@ export function BulkBar({ count, onApply, onClear, children }: { count: number; 
         <option value="">Keep priority</option>
         <PriorityOptions />
       </select>
-      <Button disabled={!Object.values(change).some(Boolean)} onClick={() => onApply(change)}>
+      <Button disabled={Object.keys(change).length === 0} onClick={() => onApply(change)}>
         Apply
       </Button>
       {children}

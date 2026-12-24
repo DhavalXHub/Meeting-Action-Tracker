@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { inOrder } from "@/lib/order";
 import { todayIso } from "@/lib/tasks";
 import type { NotesAccess } from "@/lib/types";
 import { useApp } from "./app-context";
@@ -40,6 +41,11 @@ export function useWork() {
     }
   });
   const [stored, setStored] = useState<"saved" | "saving" | "failed" | null>(null);
+  /** Saves run one after another, so an older one never lands after a newer one or after the draft was deleted. */
+  const keep = useMemo(() => {
+    const run = inOrder();
+    return (draft: Work | null) => run(() => store.saveDraft(draft));
+  }, [store]);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -68,7 +74,7 @@ export function useWork() {
         clearTimeout(timer.current);
         timer.current = setTimeout(() => {
           setStored("saving");
-          store.saveDraft(isEmpty(next) ? null : next).then(
+          keep(isEmpty(next) ? null : next).then(
             () => setStored("saved"),
             () => setStored("failed"),
           );
@@ -76,7 +82,7 @@ export function useWork() {
         return next;
       });
     },
-    [key, store],
+    [key, keep],
   );
   /** Forgets the work, after it was saved as a meeting or thrown away. */
   const clear = useCallback(async () => {
@@ -84,8 +90,8 @@ export function useWork() {
     sessionStorage.removeItem(key);
     setStored(null);
     setWork(blank());
-    await store.saveDraft(null).catch(() => undefined);
-  }, [key, store]);
+    await keep(null).catch(() => undefined);
+  }, [key, keep]);
 
   return { work, change, clear, stored };
 }

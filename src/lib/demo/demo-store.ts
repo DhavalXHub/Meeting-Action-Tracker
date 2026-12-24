@@ -56,7 +56,7 @@ export function demoStore(me: Profile): Store {
     if (!item) throw new Error("This item no longer exists");
     return item;
   };
-  const myTasks = (data: DemoData) => (manages ? data.tasks : data.tasks.filter((t) => t.owner_id === me.id || t.created_by === me.id));
+  const myTasks = (data: DemoData) => (manages ? data.tasks : data.tasks.filter((t) => t.owner_id === me.id));
   const myMeetings = (data: DemoData) => {
     const withTask = new Set(myTasks(data).map((t) => t.meeting_id));
     return data.meetings.filter((m) => manages || withTask.has(m.id) || m.people.includes(me.id) || m.notes_access === "workspace");
@@ -92,9 +92,9 @@ export function demoStore(me: Profile): Store {
     if (before.owner_id !== task.owner_id) {
       task.accepted_at = null;
       record(data, id, "owner", nameOf(data, before.owner_id), nameOf(data, task.owner_id));
-      data.requests = data.requests.filter((r) => r.task_id !== id);
       tell(data, task.owner_id, task, "assigned");
     }
+    if (before.owner_id !== task.owner_id || task.status === "completed") data.requests = data.requests.filter((r) => r.task_id !== id);
   };
   const addApproved = (data: DemoData, meetingId: string, { tasks, items }: AddToMeetingInput) => {
     for (const { update_id, ...t } of tasks) {

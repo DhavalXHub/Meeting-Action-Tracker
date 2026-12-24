@@ -1,6 +1,7 @@
 import { matchProfile } from "@/lib/people";
 import type { Extraction } from "@/lib/store";
-import type { AddToMeetingInput, ExtractedTask, ItemKind, Priority, Profile } from "@/lib/types";
+import { isOpen } from "@/lib/tasks";
+import type { AddToMeetingInput, ExtractedTask, ItemKind, Priority, Profile, Task } from "@/lib/types";
 
 /** A task on the review screen, before anyone approved it. */
 export type Draft = {
@@ -102,9 +103,13 @@ export function splitDraft(d: Draft): [Draft, Draft] {
   return [{ ...d, title: one }, { ...d, key: crypto.randomUUID(), title: two && two[0].toUpperCase() + two.slice(1), description: "", update_id: null }];
 }
 
+/** A task that was finished or deleted since it was chosen cannot be updated, so the draft becomes a new task. */
+export const withOpenUpdate = (d: Draft, tasks: Task[]): Draft => (d.update_id && !tasks.some((t) => t.id === d.update_id && isOpen(t)) ? { ...d, update_id: null } : d);
+
 /** Turns what a person approved into what is saved, or says what is still in the way. */
-export function approved(review: Review, profiles: Profile[]): AddToMeetingInput {
-  const { drafts, items } = review;
+export function approved(review: Review, profiles: Profile[], tasks: Task[]): AddToMeetingInput {
+  const { items } = review;
+  const drafts = review.drafts.map((d) => withOpenUpdate(d, tasks));
   if (drafts.some((d) => !d.title.trim())) throw new Error("Every task needs a title.");
   if (items.some((i) => !i.body.trim())) throw new Error("A decision or question is empty. Write it or remove it.");
   if (drafts.some((d) => d.unconfirmed) || items.some((i) => i.unconfirmed)) throw new Error("Confirm or remove everything whose sentence is not in the notes.");
@@ -122,6 +127,18 @@ export function approved(review: Review, profiles: Profile[]): AddToMeetingInput
     })),
     items: items.map(({ kind, body, source_context }) => ({ kind, body: body.trim(), source_context })),
   };
+}
+
+/** Takes one step back: brings back what the step removed or replaced, and keeps every later edit to the rest. */
+export function undoStep<T extends { key: string }>(now: T[], before: T[], after: T[]): T[] {
+  const lost = before.filter((x) => !after.includes(x));
+  const gone = new Set([...lost, ...after.filter((x) => !before.includes(x))].map((x) => x.key));
+  const result = now.filter((x) => !gone.has(x.key));
+  for (const item of lost) {
+    const earlier = before.slice(0, before.indexOf(item)).map((x) => x.key);
+    result.splice(result.findLastIndex((x) => earlier.includes(x.key)) + 1, 0, item);
+  }
+  return result;
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;

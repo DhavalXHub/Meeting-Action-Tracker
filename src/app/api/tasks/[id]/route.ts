@@ -1,13 +1,13 @@
 import { forMembers, HttpError, mustChange, readBody, run } from "@/lib/api";
 import { TaskPatchSchema } from "@/lib/schemas";
 
-/** Comments and history, which only an open task needs. */
+/** The latest comments and history, oldest first, which only an open task needs. */
 export const GET = forMembers(async ({ db, workspace, id }) => {
   const [comments, events] = await Promise.all([
-    run(db.from("task_comments").select("id,author_id,author_name,body,created_at").eq("workspace_id", workspace).eq("task_id", id).order("created_at").limit(500)),
-    run(db.from("task_events").select("id,actor_name,field,old_value,new_value,created_at").eq("workspace_id", workspace).eq("task_id", id).order("id").limit(500)),
+    run(db.from("task_comments").select("id,author_id,author_name,body,created_at").eq("workspace_id", workspace).eq("task_id", id).order("created_at", { ascending: false }).limit(500)),
+    run(db.from("task_events").select("id,actor_name,field,old_value,new_value,created_at").eq("workspace_id", workspace).eq("task_id", id).order("id", { ascending: false }).limit(500)),
   ]);
-  return { comments, events };
+  return { comments: comments?.reverse() ?? [], events: events?.reverse() ?? [] };
 });
 
 // What a member may change is decided by the database, which knows whose task it is.

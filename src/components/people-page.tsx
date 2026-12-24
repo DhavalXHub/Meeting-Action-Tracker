@@ -7,11 +7,13 @@ import { isOpen, isOverdue } from "@/lib/tasks";
 import { type Invitation, type InviteInput, type Profile, type Role, ROLE_LABEL, ROLES } from "@/lib/types";
 import { useApp } from "./app-context";
 import { LinkBox } from "./link-box";
+import { useLive } from "./live-app";
 import { Button, Dialog, Empty, Field, fieldCls, formatDate, PageHeader, SectionTitle, useNotify } from "./ui";
 
 export function PeoplePage() {
   const { profiles, tasks, today, isAdmin, store, act, href, me } = useApp();
   const notify = useNotify();
+  const session = useLive();
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -64,7 +66,10 @@ export function PeoplePage() {
                 title={locked}
                 onChange={(e) => {
                   const role = e.target.value as Role;
-                  void act(() => store.updatePerson(p.id, { role }), `${p.full_name} is now ${role === "member" ? "a member" : `an ${role}`}`);
+                  void act(() => store.updatePerson(p.id, { role }), `${p.full_name} is now ${role === "member" ? "a member" : `an ${role}`}`).then((saved) => {
+                    // What this person may open depends on their own role.
+                    if (saved && p.id === me.id) void session?.reload();
+                  });
                 }}
               >
                 {ROLES.filter((r) => r !== "owner" || me.role === "owner" || p.role === "owner").map((r) => (
@@ -109,7 +114,7 @@ export function PeoplePage() {
           }}
         />
       )}
-      {editing && <PersonDialog person={editing} removable={editing.id !== me.id && (editing.role !== "owner" || me.role === "owner")} onClose={() => setEditing(null)} />}
+      {editing && <PersonDialog person={editing} removable={editing.id !== me.id && (editing.role !== "owner" || me.role === "owner")} onClose={() => setEditing(null)} onRemoved={() => { setEditing(null); void load(); }} />}
     </div>
   );
 }
@@ -167,7 +172,7 @@ function InviteDialog({ store, onClose }: { store: LiveStore; onClose: () => voi
   );
 }
 
-function PersonDialog({ person, removable, onClose }: { person: Profile; removable: boolean; onClose: () => void }) {
+function PersonDialog({ person, removable, onClose, onRemoved }: { person: Profile; removable: boolean; onClose: () => void; onRemoved: () => void }) {
   const { profiles, tasks, store, act } = useApp();
   const [removing, setRemoving] = useState(false);
   const open = tasks.filter((t) => t.owner_id === person.id && isOpen(t)).length;
@@ -179,13 +184,13 @@ function PersonDialog({ person, removable, onClose }: { person: Profile; removab
   const remove = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const handTo = String(new FormData(e.currentTarget).get("to") ?? "") || null;
-    if (await act(() => store.removePerson(person.id, handTo), `${person.full_name} was removed`)) onClose();
+    if (await act(() => store.removePerson(person.id, handTo), `${person.full_name} was removed`)) onRemoved();
   };
   return (
     <Dialog title={removing ? `Remove ${person.full_name}?` : person.full_name} onClose={onClose}>
       {removing ? (
         <form onSubmit={remove} className="space-y-4">
-          <p>They lose access at once. Their finished tasks and comments stay, with their name. They can come back with a new invitation.</p>
+          <p>They lose access at once. Their finished tasks and comments stay, with their name. Invitations they made, and links that work for anyone, stop working. They can come back with a new invitation.</p>
           {open > 0 && (
             <Field label={`Give their ${open} open ${open === 1 ? "task" : "tasks"} to`}>
               <select name="to" className={`${fieldCls} w-full`}>

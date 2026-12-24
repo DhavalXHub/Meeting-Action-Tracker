@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { newestFirst } from "@/lib/order";
 import type { Data, Store } from "@/lib/store";
 import { todayIso } from "@/lib/tasks";
 import { LIMITS, STATUS_LABEL, type Profile, type Status, type Task, type TaskPatch, type Workspace } from "@/lib/types";
@@ -44,17 +45,17 @@ export function AppProvider({ store, base, audio = false, signOut, children }: {
   const [error, setError] = useState<string | null>(null);
   const [blocking, setBlocking] = useState<Task | null>(null);
 
+  const loader = useMemo(() => newestFirst(() => store.load()), [store]);
   const refresh = useCallback(async () => {
     try {
-      const next = await store.load();
-      setData(next);
+      const next = await loader.refresh(setData);
       setError(null);
       return next;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Your data could not be loaded.");
       return null;
     }
-  }, [store]);
+  }, [loader]);
 
   useEffect(() => {
     // State changes only after the requests finish.
@@ -81,7 +82,7 @@ export function AppProvider({ store, base, audio = false, signOut, children }: {
         ...(moved && { date_changes: t.date_changes + 1 }),
       });
       try {
-        await store.updateTask(t.id, accepted === undefined ? patch : { ...patch, accepted });
+        await loader.track(store.updateTask(t.id, accepted === undefined ? patch : { ...patch, accepted }));
         return true;
       } catch (e) {
         replace(t);
@@ -119,7 +120,7 @@ export function AppProvider({ store, base, audio = false, signOut, children }: {
           notify.done(`${STATUS_LABEL[status]}: ${t.title}`, { label: "Undo", run: () => void updateTask({ ...t, status }, { status: t.status, blocked_reason: t.blocked_reason }) });
       },
     };
-  }, [data, store, base, audio, refresh, notify]);
+  }, [data, store, base, audio, refresh, loader, notify]);
 
   return (
     <AppContext.Provider value={{ app, error, refresh, signOut }}>

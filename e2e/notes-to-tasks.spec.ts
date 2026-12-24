@@ -83,6 +83,26 @@ test("tasks can be merged, split and brought back before they are saved", async 
   await expect(tasks).toHaveValue("Typed by hand");
 });
 
+test("setting a field for several tasks leaves the fields that were cleared again alone", async ({ page }) => {
+  await page.goto("/demo/meetings/new");
+  await page.getByLabel("Notes or transcript").fill("Rahul will book the hall by 1 May 2030.\nPriya will send the invitations by 2 May 2030.");
+  await page.getByRole("button", { name: "Find tasks" }).click();
+  await page.getByLabel(/^Select Book/).check();
+  await page.getByLabel(/^Select Send/).check();
+  await page.getByLabel("Set deadline").fill("2031-01-01");
+  await page.getByLabel("Set deadline").fill("");
+  await page.getByLabel("Set priority").selectOption("High");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByLabel("Deadline", { exact: true }).first()).toHaveValue("2030-05-01");
+  await expect(page.getByRole("combobox", { name: /^Priority/ }).last()).toHaveValue("high");
+  // Undo brings back the removed task without touching what was typed since.
+  await page.getByRole("button", { name: /^Remove Book/ }).click();
+  await page.getByLabel("Task", { exact: true }).fill("Send all invitations");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByLabel("Task", { exact: true }).first()).toHaveValue("Book the hall");
+  await expect(page.getByLabel("Task", { exact: true }).last()).toHaveValue("Send all invitations");
+});
+
 test("a task that came up again updates the open one", async ({ page }) => {
   await page.goto("/demo/meetings/new");
   await page.getByLabel("Meeting title").fill("Follow-up");

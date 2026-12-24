@@ -5,7 +5,7 @@ import { similarOpenTask } from "@/lib/checks";
 import type { Engine } from "@/lib/store";
 import { type ItemKind, LIMITS, type Priority, type Task } from "@/lib/types";
 import { useApp } from "./app-context";
-import { BLANK, type Draft, type DraftItem, helpersOf, mergeDrafts, needsAttention, questionsFor, type Review, splitDraft, toDraft } from "./review";
+import { BLANK, type Draft, type DraftItem, helpersOf, mergeDrafts, needsAttention, questionsFor, type Review, splitDraft, toDraft, undoStep, withOpenUpdate } from "./review";
 import { SourceText } from "./source-text";
 import { BulkBar, OwnerOptions, PriorityOptions } from "./task-parts";
 import { Button, cx, Dialog, Field, fieldCls, formatDate, SectionTitle, useNotify } from "./ui";
@@ -29,7 +29,7 @@ const SHORTCUTS = [
 type Props = { notes: string; date: string; review: Review; onChange: (update: (r: Review) => Partial<Review>) => void };
 
 export function ReviewTasks({ notes, date, review, onChange }: Props) {
-  const { profiles } = useApp();
+  const { profiles, tasks } = useApp();
   const notify = useNotify();
   const [active, setActive] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -37,10 +37,10 @@ export function ReviewTasks({ notes, date, review, onChange }: Props) {
   const { drafts, items, possible, engine, warning, summary } = review;
 
   const update = (keys: Set<string>, patch: Partial<Draft>) => onChange((r) => ({ drafts: r.drafts.map((d) => (keys.has(d.key) ? { ...d, ...patch } : d)) }));
-  /** Replaces the whole task list and offers to put the old one back. */
+  /** Replaces the task list and offers to take that step back. */
   const replace = (next: Draft[], message: string) => {
     onChange(() => ({ drafts: next }));
-    notify.done(message, { label: "Undo", run: () => onChange(() => ({ drafts })) });
+    notify.done(message, { label: "Undo", run: () => onChange((r) => ({ drafts: undoStep(r.drafts, drafts, next) })) });
   };
   const remove = (draft: Draft) => replace(drafts.filter((d) => d !== draft), `Removed: ${draft.title || "empty task"}`);
   const addTask = () => {
@@ -82,7 +82,7 @@ export function ReviewTasks({ notes, date, review, onChange }: Props) {
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const attention = drafts.filter(needsAttention).length;
+  const attention = drafts.filter((d) => needsAttention(withOpenUpdate(d, tasks))).length;
   const sources = [...drafts.map((d) => ({ key: d.key, text: d.source_context, label: `Task: ${d.title}` })), ...items.map((i) => ({ key: i.key, text: i.source_context, label: `${i.kind === "decision" ? "Decision" : "Question"}: ${i.body}` }))];
 
   return (
@@ -161,8 +161,8 @@ export function ReviewTasks({ notes, date, review, onChange }: Props) {
             </ul>
           </section>
         )}
-        <Items kind="decision" title="Decisions" items={items} active={active} onFocus={setActive} onChange={(next) => onChange(() => ({ items: next }))} />
-        <Items kind="question" title="Open questions" items={items} active={active} onFocus={setActive} onChange={(next) => onChange(() => ({ items: next }))} />
+        <Items kind="decision" title="Decisions" items={items} active={active} onFocus={setActive} onChange={(change) => onChange((r) => ({ items: change(r.items) }))} />
+        <Items kind="question" title="Open questions" items={items} active={active} onFocus={setActive} onChange={(change) => onChange((r) => ({ items: change(r.items) }))} />
         <section>
           <SectionTitle>Summary</SectionTitle>
           <Field label={summary && engine !== "rule-based" ? "Written by AI. Check it before you save." : "Optional. Shown on the meeting page and in recaps."} className="pt-3">
@@ -186,11 +186,11 @@ export function ReviewTasks({ notes, date, review, onChange }: Props) {
   );
 }
 
-type ItemsProps = { kind: ItemKind; title: string; items: DraftItem[]; active: string | null; onFocus: (key: string) => void; onChange: (items: DraftItem[]) => void };
+type ItemsProps = { kind: ItemKind; title: string; items: DraftItem[]; active: string | null; onFocus: (key: string) => void; onChange: (change: (items: DraftItem[]) => DraftItem[]) => void };
 function Items({ kind, title, items, active, onFocus, onChange }: ItemsProps) {
   const notify = useNotify();
   const mine = items.filter((i) => i.kind === kind);
-  const change = (item: DraftItem, patch: Partial<DraftItem>) => onChange(items.map((i) => (i === item ? { ...i, ...patch } : i)));
+  const change = (item: DraftItem, patch: Partial<DraftItem>) => onChange((list) => list.map((i) => (i.key === item.key ? { ...i, ...patch } : i)));
   return (
     <section>
       <SectionTitle count={mine.length}>{title}</SectionTitle>
@@ -204,8 +204,9 @@ function Items({ kind, title, items, active, onFocus, onChange }: ItemsProps) {
                 className="px-3"
                 aria-label={`Remove ${i.body || kind}`}
                 onClick={() => {
-                  onChange(items.filter((x) => x !== i));
-                  notify.done(`Removed: ${i.body || kind}`, { label: "Undo", run: () => onChange(items) });
+                  const next = items.filter((x) => x !== i);
+                  onChange((list) => list.filter((x) => x.key !== i.key));
+                  notify.done(`Removed: ${i.body || kind}`, { label: "Undo", run: () => onChange((list) => undoStep(list, items, next)) });
                 }}
               >
                 <Trash2 size={16} />
@@ -216,7 +217,7 @@ function Items({ kind, title, items, active, onFocus, onChange }: ItemsProps) {
           </li>
         ))}
       </ul>
-      <button className="min-h-11 text-muted underline underline-offset-4 hover:text-ink md:min-h-9" onClick={() => onChange([...items, { key: crypto.randomUUID(), kind, body: "", source_context: "", unconfirmed: false }])}>
+      <button className="min-h-11 text-muted underline underline-offset-4 hover:text-ink md:min-h-9" onClick={() => onChange((list) => [...list, { key: crypto.randomUUID(), kind, body: "", source_context: "", unconfirmed: false }])}>
         Add {kind === "decision" ? "a decision" : "a question"}
       </button>
     </section>
@@ -244,8 +245,9 @@ type DraftTaskProps = {
   onRemove: () => void;
 };
 
-function DraftTask({ draft: d, meetingDate, active, picked, onPick, onFocus, onChange, onSplit, onRemove }: DraftTaskProps) {
+function DraftTask({ draft, meetingDate, active, picked, onPick, onFocus, onChange, onSplit, onRemove }: DraftTaskProps) {
   const { tasks, profiles, ownerOf } = useApp();
+  const d = withOpenUpdate(draft, tasks);
   const [details, setDetails] = useState(d.description !== "");
   const name = d.title || "new task";
   const questions = questionsFor(d);
@@ -312,6 +314,7 @@ function DraftTask({ draft: d, meetingDate, active, picked, onPick, onFocus, onC
             </button>
           </p>
         )}
+        {draft.update_id && !updating && <p>The task you chose to update is finished or deleted, so this will be added as a new task.</p>}
         {updating && (
           <p>
             This will update “{updating.title}” with the owner and date above, and note that it came up again.{" "}

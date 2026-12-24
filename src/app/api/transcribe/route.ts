@@ -1,6 +1,8 @@
 import { addressHash, forAdmins, HttpError, run } from "@/lib/api";
 import { transcribe } from "@/lib/transcribe";
 
+/** Seconds. The speech service gets at most 45 of them. */
+export const maxDuration = 60;
 const MAX_BYTES = 4_000_000; // the host refuses bodies over 4.5 MB, so the browser sends short pieces
 
 /** Turns one short piece of audio into text. The audio is passed on and never stored. */

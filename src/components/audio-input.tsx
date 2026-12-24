@@ -17,63 +17,71 @@ export function AudioInput({ transcribe, disabled, onText }: { transcribe: (audi
   const [step, setStep] = useState<Step | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  /** Set when the dialog closes, so work in progress stops. */
-  const stopped = useRef(false);
+  /** The recording this window is about. Closing it or starting another one leaves the old one without effect. */
+  const current = useRef<object | null>(null);
+  const start = () => (current.current = {});
 
-  const seconds = step?.name === "recording" ? step.seconds : null;
+  const recording = step?.name === "recording";
   useEffect(() => {
-    if (seconds === null) return;
-    if (seconds >= MAX_MINUTES * 60) return recorder.current?.stop();
-    const timer = setTimeout(() => setStep((s) => (s?.name === "recording" ? { ...s, seconds: s.seconds + 1 } : s)), 1_000);
-    return () => clearTimeout(timer);
-  }, [seconds]);
+    if (!recording) return;
+    // Measured by the clock, because timers run late, above all in a tab in the background.
+    const since = Date.now();
+    const timer = setInterval(() => {
+      const seconds = Math.floor((Date.now() - since) / 1_000);
+      if (seconds >= MAX_MINUTES * 60 && recorder.current?.state === "recording") recorder.current.stop();
+      else setStep((s) => (s?.name === "recording" ? { ...s, seconds } : s));
+    }, 500);
+    return () => clearInterval(timer);
+  }, [recording]);
   useEffect(() => () => recorder.current?.stream.getTracks().forEach((t) => t.stop()), []);
 
-  const write = async (pieces: Float32Array[]) => {
+  const write = async (job: object, pieces: Float32Array[]) => {
     for (let i = 0; i < pieces.length; i++) {
       setStep({ name: "writing", done: i, of: pieces.length });
       try {
         const [text] = await Promise.all([transcribe(toWav(pieces[i])), i < pieces.length - 1 && new Promise((resolve) => setTimeout(resolve, PAUSE))]);
-        if (stopped.current) return;
+        if (current.current !== job) return;
         if (text) onText(text);
       } catch (e) {
-        if (!stopped.current) setStep({ name: "failed", message: e instanceof Error ? e.message : "That did not work.", left: pieces.slice(i) });
+        if (current.current === job) setStep({ name: "failed", message: e instanceof Error ? e.message : "That did not work.", left: pieces.slice(i) });
         return;
       }
     }
     setStep(null);
   };
   const open = async (file: Blob) => {
-    stopped.current = false;
+    const job = start();
     setStep({ name: "writing", done: 0, of: 0 });
     try {
       const pieces = splitAudio(await readAudio(file));
       if (pieces.length === 0) throw new Error("This recording is silent.");
-      await write(pieces);
+      if (current.current === job) await write(job, pieces);
     } catch (e) {
-      setStep({ name: "failed", message: e instanceof Error ? e.message : "That did not work.", left: [] });
+      if (current.current === job) setStep({ name: "failed", message: e instanceof Error ? e.message : "That did not work.", left: [] });
     }
   };
   const record = async () => {
+    const job = start();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Closed while the browser was asking for permission.
+      if (current.current !== job) return stream.getTracks().forEach((t) => t.stop());
       const parts: Blob[] = [];
       const next = new MediaRecorder(stream);
-      stopped.current = false;
       next.ondataavailable = (e) => parts.push(e.data);
       next.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
-        if (!stopped.current) void open(new Blob(parts, { type: next.mimeType }));
+        if (current.current === job) void open(new Blob(parts, { type: next.mimeType }));
       };
       next.start(1_000);
       recorder.current = next;
       setStep({ name: "recording", seconds: 0 });
     } catch {
-      setStep({ name: "failed", message: "The microphone is not available. Allow it in your browser, or open a recording instead.", left: [] });
+      if (current.current === job) setStep({ name: "failed", message: "The microphone is not available. Allow it in your browser, or open a recording instead.", left: [] });
     }
   };
   const close = () => {
-    stopped.current = true;
+    current.current = null;
     if (recorder.current?.state === "recording") recorder.current.stop();
     setStep(null);
   };
@@ -145,7 +153,7 @@ export function AudioInput({ transcribe, disabled, onText }: { transcribe: (audi
                 <Button variant="secondary" onClick={close}>
                   Close
                 </Button>
-                <Button onClick={() => (step.left.length ? void write(step.left) : setStep({ name: "ask" }))}>Try again</Button>
+                <Button onClick={() => (step.left.length ? void write(start(), step.left) : setStep({ name: "ask" }))}>Try again</Button>
               </div>
             </div>
           )}

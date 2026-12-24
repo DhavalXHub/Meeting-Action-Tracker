@@ -78,7 +78,7 @@ export function MeetingPage() {
       notify.failed(e);
     }
   };
-  if (again && again !== "reading" && notes) return <AddMore meeting={meeting} notes={notes} review={again} onChange={setAgain} />;
+  if (again && again !== "reading" && notes) return <AddMore meeting={meeting} notes={notes} review={again} onChange={(update) => setAgain((r) => (r && r !== "reading" ? { ...r, ...update(r) } : r))} onClose={() => setAgain(null)} />;
 
   const wide = notes !== null || isAdmin;
   return (
@@ -181,8 +181,9 @@ export function MeetingPage() {
 }
 
 /** Adds what a second reading found to a meeting that is already saved. */
-function AddMore({ meeting, notes, review, onChange }: { meeting: Meeting; notes: string; review: Review; onChange: (r: Review | null) => void }) {
-  const { store, act, profiles } = useApp();
+type AddMoreProps = { meeting: Meeting; notes: string; review: Review; onChange: (update: (r: Review) => Partial<Review>) => void; onClose: () => void };
+function AddMore({ meeting, notes, review, onChange, onClose }: AddMoreProps) {
+  const { store, act, refresh, profiles, tasks } = useApp();
   const notify = useNotify();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -190,16 +191,18 @@ function AddMore({ meeting, notes, review, onChange }: { meeting: Meeting; notes
   const save = async () => {
     setError(null);
     try {
-      const input = approved(review, profiles);
+      const input = approved(review, profiles, tasks);
       setBusy(true);
       const saved = await act(async () => {
-        if (input.tasks.length || input.items.length) await store.addToMeeting(meeting.id, input);
+        // The summary goes first: sending it twice does no harm, while adding the tasks twice would.
         if (review.summary.trim() !== meeting.summary) await store.updateMeeting(meeting.id, { summary: review.summary.trim() });
+        if (input.tasks.length || input.items.length) await store.addToMeeting(meeting.id, input);
       });
       setBusy(false);
-      if (!saved) return;
+      // The reason may be a task that changed meanwhile, so the page has to show the latest.
+      if (!saved) return void refresh();
       notify.done(countText(review) ? `Added ${countText(review)}` : "Meeting saved");
-      onChange(null);
+      onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "That did not work. Try again.");
     }
@@ -207,11 +210,11 @@ function AddMore({ meeting, notes, review, onChange }: { meeting: Meeting; notes
   return (
     <>
       <PageHeader title={`More from ${meeting.title}`} note="Only what is not in this meeting yet. Nothing is added until you approve it." />
-      <ReviewTasks notes={notes} date={meeting.meeting_date} review={review} onChange={(update) => onChange({ ...review, ...update(review) })} />
+      <ReviewTasks notes={notes} date={meeting.meeting_date} review={review} onChange={onChange} />
       <div className="sticky bottom-14 z-10 -mx-4 mt-8 space-y-2 border-t border-line bg-page px-4 py-3 md:bottom-0 md:mx-0 md:px-0">
         {error && <Alert>{error}</Alert>}
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => onChange(null)}>
+          <Button variant="secondary" onClick={onClose}>
             Back to the meeting
           </Button>
           <Button disabled={busy || nothing} onClick={() => void save()}>

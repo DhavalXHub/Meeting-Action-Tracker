@@ -2,6 +2,8 @@ import { addressHash, forAdmins, HttpError, readBody, run } from "@/lib/api";
 import { extractFromNotes } from "@/lib/extract";
 import { ExtractRequestSchema } from "@/lib/schemas";
 
+/** Seconds. The AI gets at most 45 of them. */
+export const maxDuration = 60;
 const MAX_BYTES = 250_000; // 50,000 characters, allowing for scripts that need several bytes each
 const LIMIT: Record<string, string> = {
   user: "You have reached today's limit for AI requests.",

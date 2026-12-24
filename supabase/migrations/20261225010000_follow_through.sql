@@ -1,5 +1,8 @@
 -- Decisions, questions, comments, history, requests, notifications, search, drafts and links.
 
+-- A fingerprint of what was approved, so that sending it twice is safe and sending something else is noticed.
+alter table public.meetings add column saved_hash text;
+
 create table public.meeting_people (
   meeting_id uuid not null,
   workspace_id uuid not null,
@@ -239,6 +242,9 @@ begin
       values (new.id, new.workspace_id, private.name_of(auth.uid()), 'owner', nullif(private.name_of(old.owner_id), ''), nullif(private.name_of(new.owner_id), ''));
       -- A request made by the previous owner no longer applies.
       delete from public.task_requests where task_id = new.id and decided_at is null;
+    elsif new.status = 'completed' and old.status <> 'completed' then
+      -- Nothing is left to ask for once the work is done.
+      delete from public.task_requests where task_id = new.id and decided_at is null;
     end if;
   end if;
   if new.owner_id is not null and (tg_op = 'INSERT' or old.owner_id is distinct from new.owner_id) then
@@ -263,14 +269,12 @@ declare v_task public.tasks; v_user uuid;
 begin
   select * into v_task from public.tasks where id = new.task_id;
   for v_user in
-    -- The owner, whoever wrote the task, and admins who already joined in.
-    select v_task.owner_id union select v_task.created_by
-    union select c.author_id from public.task_comments c join public.memberships m on m.workspace_id = c.workspace_id and m.user_id = c.author_id
-      where c.task_id = new.task_id and m.role <> 'member'
+    -- The owner, and the admins who wrote the task or already joined in.
+    select v_task.owner_id
+    union select m.user_id from public.memberships m where m.workspace_id = v_task.workspace_id and m.role <> 'member'
+      and (m.user_id = v_task.created_by or exists (select 1 from public.task_comments c where c.task_id = new.task_id and c.author_id = m.user_id))
   loop
-    if exists (select 1 from public.memberships where workspace_id = v_task.workspace_id and user_id = v_user) then
-      perform private.notify(v_user, v_task, 'comment');
-    end if;
+    perform private.notify(v_user, v_task, 'comment');
   end loop;
   return null;
 end $$;
@@ -345,8 +349,8 @@ begin
     if v_existing is not null then
       -- The same work came up again: move the open task forward instead of adding a second one.
       update public.tasks set owner_id = coalesce(nullif(t->>'owner_id', '')::uuid, owner_id), deadline = coalesce(nullif(t->>'deadline', '')::date, deadline)
-        where id = v_existing and workspace_id = p_workspace;
-      if not found then raise exception 'A task to update no longer exists' using errcode = 'P0001'; end if;
+        where id = v_existing and workspace_id = p_workspace and status <> 'completed';
+      if not found then raise exception 'A task you chose to update was finished or deleted meanwhile. It is now listed as a new task, so check it and save again.' using errcode = 'P0001'; end if;
       insert into public.task_comments (task_id, workspace_id, body)
         values (v_existing, p_workspace, left('Raised again in "' || v_title || '": ' || coalesce(nullif(t->>'source_context', ''), t->>'title'), 2000));
     else
@@ -366,13 +370,18 @@ $$;
 /* Saves a meeting with everything approved, in one step. Sending the same id twice saves it once. */
 create function public.save_meeting(p_workspace uuid, p_id uuid, p_meeting jsonb) returns uuid
 language plpgsql security definer set search_path = '' as $$
+declare v_hash text := md5(p_meeting::text); v_saved text;
 begin
   if not private.manages(p_workspace) then raise exception 'Not allowed' using errcode = '42501'; end if;
-  if exists (select 1 from public.meetings where id = p_id and workspace_id = p_workspace) then return p_id; end if;
+  select coalesce(saved_hash, '') into v_saved from public.meetings where id = p_id and workspace_id = p_workspace;
+  if v_saved = v_hash then return p_id; end if;
+  if v_saved is not null then
+    raise exception 'This meeting was already saved, so these changes were not added. Open it under Meetings to edit it, or start over here for a new one.' using errcode = 'P0001';
+  end if;
   if not private.take('meetings:' || p_workspace, 'day', 200) then raise exception 'This workspace has saved a lot of meetings today. Try again tomorrow.' using errcode = 'P0001'; end if;
-  insert into public.meetings (id, workspace_id, title, meeting_date, original_notes, summary, notes_access, extracted_by, created_by)
+  insert into public.meetings (id, workspace_id, title, meeting_date, original_notes, summary, notes_access, extracted_by, created_by, saved_hash)
   values (p_id, p_workspace, p_meeting->>'title', (p_meeting->>'meeting_date')::date, coalesce(p_meeting->>'original_notes', ''),
-    coalesce(p_meeting->>'summary', ''), coalesce(p_meeting->>'notes_access', 'admins'), nullif(p_meeting->>'extracted_by', ''), auth.uid());
+    coalesce(p_meeting->>'summary', ''), coalesce(p_meeting->>'notes_access', 'admins'), nullif(p_meeting->>'extracted_by', ''), auth.uid(), v_hash);
   insert into public.meeting_people (meeting_id, workspace_id, user_id)
     select distinct p_id, p_workspace, person::uuid from jsonb_array_elements_text(coalesce(p_meeting->'people', '[]')) person;
   perform private.add_tasks(p_workspace, p_id, coalesce(p_meeting->'tasks', '[]'));
@@ -421,7 +430,7 @@ begin
   if v_query is null then return; end if;
   return query (
     select 'task', t.id, t.meeting_id, t.title, ts_headline('simple', concat_ws(' ', t.description, t.source_context), v_query, v_marks), coalesce(t.deadline, t.created_at::date)
-    from public.tasks t where t.workspace_id = p_workspace and (v_manages or auth.uid() in (t.owner_id, t.created_by))
+    from public.tasks t where t.workspace_id = p_workspace and (v_manages or t.owner_id = auth.uid())
       and to_tsvector('simple', t.title || ' ' || t.description || ' ' || t.source_context) @@ v_query order by t.created_at desc limit 25
   ) union all (
     select i.kind, i.id, i.meeting_id, i.body, ts_headline('simple', concat_ws(' ', i.answer, i.source_context), v_query, v_marks), m.meeting_date

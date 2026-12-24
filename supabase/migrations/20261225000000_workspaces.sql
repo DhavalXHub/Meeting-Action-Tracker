@@ -263,9 +263,10 @@ drop policy tasks_select on public.tasks;
 drop policy tasks_admin_insert on public.tasks;
 drop policy tasks_update on public.tasks;
 drop policy tasks_admin_delete on public.tasks;
+-- Who wrote a task does not matter here: a former admin wrote many that are no longer theirs to read.
 create policy tasks_select on public.tasks for select to authenticated using (
   workspace_id = any ((select private.managed_workspaces())::uuid[])
-  or (workspace_id = any ((select private.my_workspaces())::uuid[]) and (select auth.uid()) in (owner_id, created_by)));
+  or (workspace_id = any ((select private.my_workspaces())::uuid[]) and owner_id = (select auth.uid())));
 create policy tasks_insert on public.tasks for insert to authenticated with check (
   created_by = (select auth.uid()) and (
     workspace_id = any ((select private.managed_workspaces())::uuid[])
@@ -307,6 +308,13 @@ begin
   if not found then raise exception 'The name does not match' using errcode = 'P0001'; end if;
 end $$;
 
+/* Ends invitations that someone who loses access could still use: those they made, and those sent to them. */
+create function private.end_invitations(p_workspace uuid, p_user uuid) returns void
+language sql volatile security definer set search_path = '' as $$
+  delete from public.invitations where workspace_id = p_workspace and accepted_at is null
+    and (created_by = p_user or email = (select lower(p.email) from public.profiles p where p.id = p_user));
+$$;
+
 create function public.set_role(p_workspace uuid, p_user uuid, p_role text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_mine text := private.role_in(p_workspace); v_theirs text;
@@ -316,6 +324,7 @@ begin
   if v_theirs is null then raise exception 'This person is not in the workspace' using errcode = 'P0001'; end if;
   if v_mine <> 'owner' and 'owner' in (v_theirs, p_role) then raise exception 'Only an owner can do this' using errcode = '42501'; end if;
   update public.memberships set role = p_role where workspace_id = p_workspace and user_id = p_user;
+  if p_role = 'member' then perform private.end_invitations(p_workspace, p_user); end if;
 end $$;
 
 /* Removes a person, or lets someone leave. Their open tasks go to p_hand_to, or become unassigned. */
@@ -333,6 +342,9 @@ begin
     update public.tasks set owner_id = p_hand_to where workspace_id = p_workspace and owner_id = p_user and status <> 'completed';
   end if;
   delete from public.memberships where workspace_id = p_workspace and user_id = p_user;
+  perform private.end_invitations(p_workspace, p_user);
+  -- Someone who was removed may still have a link that works for anyone.
+  if p_user <> auth.uid() then delete from public.invitations where workspace_id = p_workspace and email is null; end if;
 end $$;
 
 /* Returns the secret part of the link. Only its hash is stored, so it cannot be shown again. */
@@ -374,7 +386,9 @@ begin
     end if;
     update public.invitations set accepted_at = now() where id = v.id;
   end if;
-  insert into public.memberships (workspace_id, user_id, role) values (v.workspace_id, auth.uid(), v.role) on conflict do nothing;
+  insert into public.memberships (workspace_id, user_id, role) values (v.workspace_id, auth.uid(), v.role)
+    -- A member who was invited as an admin becomes one. Nobody loses a role this way.
+    on conflict (workspace_id, user_id) do update set role = excluded.role where memberships.role = 'member';
   return v.workspace_id;
 end $$;
 

@@ -188,6 +188,17 @@ test("drafts belong to one person, and are cleared once the meeting is saved", a
   assert.equal((await call("admin", "DELETE", `meetings/${meeting.id}`)).status, 404);
 });
 
+test("the newest comments are shown when there are very many", async () => {
+  const id = (((await call("admin", "POST", "tasks", { title: "Long talk" })).body) as { id: string }).id;
+  await backend.rows("alter table public.task_comments disable trigger user");
+  await backend.rows("insert into public.task_comments (task_id, workspace_id, body, created_at) select $1, $2, 'comment ' || n, now() - interval '1 day' + n * interval '1 second' from generate_series(1, 500) n", [id, workspace]);
+  await backend.rows("alter table public.task_comments enable trigger user");
+  assert.equal((await call("admin", "POST", `tasks/${id}/comments`, { body: "the newest" })).status, 204);
+  const { comments } = (await call("admin", "GET", `tasks/${id}`)).body as { comments: { body: string }[] };
+  assert.deepEqual([comments.length, comments[0].body, comments.at(-1)!.body], [500, "comment 2", "the newest"]);
+  assert.equal((await call("admin", "DELETE", `tasks/${id}`)).status, 204);
+});
+
 test("recap and invitation links work without an account until they are cancelled", async () => {
   const { token } = (await call("admin", "POST", `meetings/${MEETING}/links`, { include_notes: false, days: 7 })).body as { token: string };
   const recap = await call(null, "POST", "recap", { token });

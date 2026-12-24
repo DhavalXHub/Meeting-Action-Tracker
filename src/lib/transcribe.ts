@@ -27,7 +27,7 @@ export async function transcribe(audio: ArrayBuffer): Promise<string> {
   form.set("model", process.env.GROQ_SPEECH_MODEL || "whisper-large-v3");
   form.set("response_format", "json");
   form.set("temperature", "0");
-  const res = await fetch(`${GROQ_URL}/audio/transcriptions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(60_000) }).catch(() => null);
+  const res = await fetch(`${GROQ_URL}/audio/transcriptions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(45_000) }).catch(() => null);
   if (res?.status === 429) throw new HttpError(429, "The free limit for audio is used up for now. Try again in an hour, or paste the notes.");
   if (!res?.ok) {
     console.warn(JSON.stringify({ event: "transcription_failed", status: res?.status ?? "no answer" }));

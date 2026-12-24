@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { account, previewInvitation, supabase, supabaseReady } from "@/lib/live-store";
+import { account, ApiError, previewInvitation, supabase, supabaseReady } from "@/lib/live-store";
 import { useUserId } from "./live-app";
 import { Brand } from "./shell";
 import { Alert, Button, buttonCls } from "./ui";
@@ -22,8 +22,10 @@ export function JoinPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    // The secret sits after "#", which browsers never send to a server.
-    const token = window.location.hash.slice(1) || pendingInvitation();
+    // The secret sits after "#", which browsers never send to a server. Signing in uses the same place for its own
+    // values, so anything that does not look like an invitation is ignored.
+    const given = window.location.hash.slice(1);
+    const token = /^[0-9a-f]{64}$/.test(given) ? given : pendingInvitation();
     if (!token || !supabaseReady) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setError("This link is not complete. Ask for a new one.");
@@ -31,7 +33,8 @@ export function JoinPage() {
     }
     localStorage.setItem(KEY, token);
     previewInvitation(token).then(setInvitation, (e: Error) => {
-      localStorage.removeItem(KEY);
+      // Kept when the check itself failed, for example without a connection.
+      if (e instanceof ApiError && [400, 404].includes(e.status)) localStorage.removeItem(KEY);
       setError(e.message);
     });
   }, []);

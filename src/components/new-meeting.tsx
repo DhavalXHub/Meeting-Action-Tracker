@@ -22,7 +22,7 @@ export function NewMeeting() {
 }
 
 function MeetingForm() {
-  const { store, profiles, refresh, href, audio } = useApp();
+  const { store, profiles, tasks, refresh, href, audio } = useApp();
   const router = useRouter();
   const notify = useNotify();
   const { work, change, clear, stored } = useWork();
@@ -69,10 +69,17 @@ function MeetingForm() {
     attempt("Saving", async () => {
       if (!title.trim()) throw new Error("Give the meeting a title first.");
       if (!review) return;
-      await store.saveMeeting({
+      const meeting = {
         id: work.id, title: title.trim(), meeting_date: date, original_notes: notes, summary: review.summary.trim(), notes_access: notesAccess, extracted_by: review.extracted_by,
-        people: people.filter((id) => profiles.some((p) => p.id === id)), ...approved(review, profiles),
-      });
+        people: people.filter((id) => profiles.some((p) => p.id === id)), ...approved(review, profiles, tasks),
+      };
+      try {
+        await store.saveMeeting(meeting);
+      } catch (e) {
+        // The reason may be a task that changed meanwhile, so the page has to show the latest.
+        await refresh();
+        throw e;
+      }
       await clear();
       await refresh();
       router.push(href(`/meetings/${work.id}`));

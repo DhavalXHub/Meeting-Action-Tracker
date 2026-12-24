@@ -77,3 +77,29 @@ test("one busy reply from the AI is retried; a second one falls back to the rule
   }
   delete process.env.GEMINI_API_KEY;
 });
+
+test("services that never answer cannot use up the time the rules need", async () => {
+  const { extractFromNotes } = await import("../src/lib/extract");
+  Object.assign(process.env, { GEMINI_API_KEY: "test", GROQ_API_KEY: "test" });
+  // Time runs a thousand times faster here: 45 seconds become 45 milliseconds.
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const clock = mock.method(AbortSignal, "timeout", (ms: number) => timeout(ms / 1_000));
+  let asked = 0;
+  const fetchMock = mock.method(globalThis, "fetch", (_: string, { signal }: { signal: AbortSignal }) => {
+    asked++;
+    return new Promise((_resolve, reject) => {
+      const alive = setTimeout(() => undefined, 5_000);
+      signal.addEventListener("abort", () => (clearTimeout(alive), reject(signal.reason)));
+    });
+  });
+  const start = performance.now();
+  const result = await extractFromNotes("Rahul will send the report by Friday.", "2026-12-16");
+  assert.deepEqual([asked, result.engine, result.tasks.length], [2, "rule-based", 1]);
+  assert.match(result.warning ?? "", /took too long/);
+  assert.deepEqual(clock.mock.calls.map((c) => c.arguments[0]).sort(), [25_000, 25_000, 45_000]);
+  assert.ok(performance.now() - start < 1_000);
+  fetchMock.mock.restore();
+  clock.mock.restore();
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GROQ_API_KEY;
+});

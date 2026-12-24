@@ -76,8 +76,8 @@ test("each role sees exactly the rows meant for it", async () => {
     for (const table of TABLES) seen[who].push(await count(id, table));
   }
   //            ws mem inv mtg ppl itm tsk com evt req ntf drf lnk cal prof
-  assert.deepEqual(seen.OWNER, [1, 4, 2, 1, 1, 2, 4, 1, 5, 1, 1, 0, 1, 0, 1]);
-  assert.deepEqual(seen.ADMIN, [1, 4, 2, 1, 1, 2, 4, 1, 5, 1, 2, 1, 1, 0, 1]);
+  assert.deepEqual(seen.OWNER, [1, 4, 1, 1, 1, 2, 4, 1, 5, 1, 1, 0, 1, 0, 1]);
+  assert.deepEqual(seen.ADMIN, [1, 4, 1, 1, 1, 2, 4, 1, 5, 1, 2, 1, 1, 0, 1]);
   assert.deepEqual(seen.RAHUL, [1, 4, 0, 1, 1, 2, 1, 1, 1, 1, 1, 0, 0, 1, 1]);
   assert.deepEqual(seen.PRIYA, [1, 4, 0, 1, 1, 2, 1, 0, 1, 0, 1, 0, 0, 0, 1]);
   assert.deepEqual(seen.REMOVED, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
@@ -301,6 +301,57 @@ test("roles: admins manage members, only owners manage owners, and one owner alw
   await rejects(RAHUL, `select public.remove_member('${A}', '${PRIYA}')`, /Not allowed/);
 });
 
+test("nobody comes back with an invitation from before they were removed", async () => {
+  const temp = uid(19);
+  await rows("insert into auth.users (id, email) values ($1, 'back@example.com')", [temp]);
+  const link = await invite(ADMIN, A);
+  await accept(temp, await invite(ADMIN, A, "admin", "back@example.com"));
+  const own = await invite(temp, A, "admin", "second@example.com");
+  const again = await invite(ADMIN, A, "member", "back@example.com");
+  const unrelated = await invite(ADMIN, A, "member", "friend@example.com");
+  await as(OWNER, () => rows("select public.remove_member($1, $2, null)", [A, temp]));
+  for (const token of [link, own, again]) await assert.rejects(accept(temp, token), /has ended/);
+  assert.equal((await as(null, () => rows("select * from public.preview_invitation($1)", [unrelated]))).length, 1);
+  // Losing the admin role ends them too, but leaves the team's open link alone.
+  await accept(temp, await invite(ADMIN, A, "admin", "back@example.com"));
+  const open = await invite(ADMIN, A);
+  const second = await invite(temp, A, "admin", "second@example.com");
+  await as(OWNER, () => rows("select public.set_role($1, $2, 'member')", [A, temp]));
+  await assert.rejects(accept(temp, second), /has ended/);
+  await accept(temp, open);
+  // A member who is invited as an admin becomes one; an admin who opens a member link stays an admin.
+  await accept(temp, await invite(ADMIN, A, "admin", "back@example.com"));
+  await accept(temp, open);
+  assert.equal(await one("select role from public.memberships where user_id = $1", [temp]), "admin");
+  await as(OWNER, () => rows("select public.remove_member($1, $2, null)", [A, temp]));
+});
+
+test("a former admin no longer sees the tasks they approved", async () => {
+  const temp = uid(20);
+  await rows("insert into auth.users (id, email) values ($1, 'former@example.com')", [temp]);
+  await accept(temp, await invite(ADMIN, A, "admin", "former@example.com"));
+  await save(temp, A, uid(25), { title: "Private talk", meeting_date: "2026-12-20", tasks: [{ title: "Quiet work", owner_id: PRIYA, source_context: "Priya will do the quiet work." }] });
+  const id = await idOf("Quiet work");
+  await as(OWNER, () => rows("select public.set_role($1, $2, 'member')", [A, temp]));
+  await as(PRIYA, () => rows("insert into public.task_comments (task_id, workspace_id, body) values ($1, $2, 'Quiet comment')", [id, A]));
+  await as(temp, async () => {
+    for (const table of ["tasks", "task_comments", "task_events", "notifications", "meetings"]) assert.equal((await rows(`select 1 from public.${table}`)).length, 0, table);
+    assert.equal((await rows("select * from public.search($1, 'quiet')", [A])).length, 0);
+  });
+  await as(OWNER, () => rows("select public.remove_member($1, $2, null)", [A, temp]));
+  await as(ADMIN, () => rows("delete from public.meetings where id = $1", [uid(25)]));
+});
+
+test("a request ends when its task is finished", async () => {
+  const id = await as(ADMIN, () => one("insert into public.tasks (workspace_id, title, owner_id, created_by) values ($1, 'Almost done', $2, $3) returning id", [A, PRIYA, ADMIN]));
+  await as(PRIYA, async () => {
+    await rows("insert into public.task_requests (task_id, workspace_id, kind, reason) values ($1, $2, 'not_mine', 'x')", [id, A]);
+    await rows("update public.tasks set status = 'completed' where id = $1", [id]);
+  });
+  assert.equal((await rows("select 1 from public.task_requests where task_id = $1", [id])).length, 0);
+  await as(ADMIN, () => rows("delete from public.tasks where id = $1", [id]));
+});
+
 test("removing someone hands over open work and keeps their name on finished work", async () => {
   const temp = uid(18);
   await rows(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'temp@example.com', '{"full_name":"Tara Temp"}')`, [temp]);
@@ -332,6 +383,7 @@ test("saving the same meeting twice stores it once", async () => {
   await save(ADMIN, A, uid(24), meeting);
   await save(ADMIN, A, uid(24), meeting);
   assert.equal(await one("select count(*)::int from public.tasks where title = 'Only once'"), 1);
+  await assert.rejects(save(ADMIN, A, uid(24), { ...meeting, title: "Changed" }), /already saved/); // never "saved" while dropping changes
   await assert.rejects(save(OUTSIDER, B, uid(24), meeting), /duplicate key/); // an id from another workspace gives nothing away
 });
 
@@ -341,7 +393,10 @@ test("work raised again moves the open task instead of adding another", async ()
   assert.deepEqual(await rows("select deadline::text, owner_id from public.tasks where id = $1", [id]), [{ deadline: "2027-02-01", owner_id: PRIYA }]);
   assert.match(await one("select body from public.task_comments where task_id = $1", [id]), /Raised again in "Weekly sync": Priya still/);
   const hidden = await idOf("Hidden work");
-  await assert.rejects(as(ADMIN, () => rows("select public.add_to_meeting($1, $2::jsonb, '[]')", [A_MEETING, JSON.stringify([{ title: "x", update_id: hidden }])])), /no longer exists/);
+  await assert.rejects(as(ADMIN, () => rows("select public.add_to_meeting($1, $2::jsonb, '[]')", [A_MEETING, JSON.stringify([{ title: "x", update_id: hidden }])])), /finished or deleted/);
+  await as(ADMIN, () => rows("update public.tasks set status = 'completed' where id = $1", [id]));
+  await assert.rejects(as(ADMIN, () => rows("select public.add_to_meeting($1, $2::jsonb, '[]')", [A_MEETING, JSON.stringify([{ title: "x", update_id: id, deadline: "2028-01-01" }])])), /finished or deleted/);
+  await as(ADMIN, () => rows("update public.tasks set status = 'pending' where id = $1", [id]));
 });
 
 test("a shared recap shows no notes unless chosen, and ends when cancelled or expired", async () => {
