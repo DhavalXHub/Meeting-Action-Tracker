@@ -72,15 +72,15 @@ export type DeadlineResult = { phrase: string; date: string | null } | null;
  * resolved ISO date, or date=null when it is too vague or does not exist.
  * More specific forms are tried first: "Friday 25 December" is a date, not "Friday".
  */
-export function findDeadline(sentence: string, meetingDate: string): DeadlineResult {
+export function findDeadline(sentence: string, meetingDate: string, dayBeforeMonth = true): DeadlineResult {
   const short = sentence.match(SHORT_WEEKDAY)?.[0];
   const full = short?.replace(SHORT_WEEKDAY, (_, before: string, day: string) => before + DAYS.find((d) => d.startsWith(day.slice(0, 3).toLowerCase())));
-  if (!short || !full) return findWrittenDeadline(sentence, meetingDate);
-  const result = findWrittenDeadline(sentence.replace(short, full), meetingDate);
+  if (!short || !full) return findWrittenDeadline(sentence, meetingDate, dayBeforeMonth);
+  const result = findWrittenDeadline(sentence.replace(short, full), meetingDate, dayBeforeMonth);
   return result && { ...result, phrase: result.phrase.replace(full, short) };
 }
 
-function findWrittenDeadline(sentence: string, meetingDate: string): DeadlineResult {
+function findWrittenDeadline(sentence: string, meetingDate: string, dayBeforeMonth: boolean): DeadlineResult {
   const base = parseIso(meetingDate);
   const dow = base.getUTCDay();
   const found = (m: RegExpMatchArray, date: string | null) => ({ phrase: m[0].trim(), date });
@@ -89,11 +89,12 @@ function findWrittenDeadline(sentence: string, meetingDate: string): DeadlineRes
   let m = sentence.match(ISO_DATE);
   if (m) return found(m, calendarDate(Number(m[1]), Number(m[2]), Number(m[3])));
 
-  // Day before month, as written in India.
+  // 5/1 is 5 January in India and 1 May in the US. The workspace chooses.
+  const [d, mo] = dayBeforeMonth ? [1, 2] : [2, 1];
   m = sentence.match(NUMERIC_DATE);
-  if (m) return found(m, calendarDate(Number(m[3]), Number(m[2]), Number(m[1])));
+  if (m) return found(m, calendarDate(Number(m[3]), Number(m[mo]), Number(m[d])));
   m = sentence.match(NUMERIC_SHORT);
-  if (m) return found(m, nextOccurrence(meetingDate, Number(m[2]), Number(m[1])));
+  if (m) return found(m, nextOccurrence(meetingDate, Number(m[mo]), Number(m[d])));
 
   const dayFirst = sentence.match(DAY_FIRST);
   m = dayFirst ?? sentence.match(MONTH_FIRST);

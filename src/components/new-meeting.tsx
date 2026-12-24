@@ -4,56 +4,44 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SAMPLE_NOTES, SAMPLE_TITLE } from "@/lib/demo/sample";
+import { isLive } from "@/lib/live-store";
 import { ACCEPTED_FILES, readNotesFile } from "@/lib/read-file";
-import type { Engine } from "@/lib/store";
 import { todayIso } from "@/lib/tasks";
-import { LIMITS, type ExtractedTask } from "@/lib/types";
+import { LIMITS } from "@/lib/types";
 import { useApp } from "./app-context";
-import { type Draft, needsAttention, ReviewTasks, toDraft } from "./review-tasks";
-import { Alert, Button, Field, fieldCls, PageHeader, useNotify } from "./ui";
-
-type Work = {
-  title: string;
-  date: string;
-  notes: string;
-  /** Null until tasks have been extracted. */
-  review: { drafts: Draft[]; possible: ExtractedTask[]; engine: Engine; warning?: string } | null;
-};
-
-/** Keeps unfinished work for this browser tab, so a refresh loses nothing and closing the tab clears it. */
-function useWork(key: string, firstTitle: string) {
-  const [work, setWork] = useState<Work>(() => {
-    try {
-      const saved = sessionStorage.getItem(key);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // Unreadable drafts are ignored and replaced.
-    }
-    return { title: firstTitle, date: todayIso(), notes: "", review: null };
-  });
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(key, JSON.stringify(work));
-    } catch {
-      // Storage can be full or switched off. The work on screen is unaffected.
-    }
-  }, [key, work]);
-  return [work, setWork] as const;
-}
+import { AudioInput } from "./audio-input";
+import { PeoplePicker } from "./people-picker";
+import { approved, countText, toReview } from "./review";
+import { ReviewTasks } from "./review-tasks";
+import { Alert, Button, Empty, Field, fieldCls, PageHeader, useNotify } from "./ui";
+import { useWork } from "./use-work";
 
 export function NewMeeting() {
-  const { store, me, isAdmin, profiles, refresh, href } = useApp();
+  const { isAdmin } = useApp();
+  return isAdmin ? <MeetingForm /> : <Empty title="Only admins can add meetings">Ask an admin of this workspace to add the notes, or to change your role.</Empty>;
+}
+
+function MeetingForm() {
+  const { store, profiles, tasks, refresh, href, audio } = useApp();
   const router = useRouter();
   const notify = useNotify();
-  const key = `mat-new-meeting-${store.mode}-${me.id}`;
-  const [work, setWork] = useWork(key, useSearchParams().get("title") ?? "");
+  const { work, change, clear, stored } = useWork();
+  const suggested = useSearchParams().get("title");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const { title, date, notes, review } = work;
-  const change = (patch: Partial<Work>) => setWork((w) => ({ ...w, ...patch }));
+  const loaded = work !== null;
+  useEffect(() => {
+    if (loaded && suggested) change((w) => (w.title ? {} : { title: suggested.slice(0, LIMITS.meetingTitle) }));
+  }, [loaded, suggested, change]);
 
-  if (!isAdmin) return <Alert>Only admins can add meetings.</Alert>;
+  if (!work)
+    return (
+      <p role="status" className="py-16 text-muted">
+        Looking for unfinished work
+      </p>
+    );
+  const { title, date, notes, review, people, notesAccess } = work;
 
   const attempt = async (label: string, run: () => Promise<void>) => {
     setBusy(label);
@@ -72,35 +60,30 @@ export function NewMeeting() {
     });
   const extract = () =>
     attempt("Finding tasks", async () => {
-      const { tasks, ...rest } = await store.extract(notes, date);
-      const drafts = tasks.map((t) => toDraft(t, profiles));
-      change({ review: { ...rest, drafts: [...drafts.filter(needsAttention), ...drafts.filter((d) => !needsAttention(d))] } });
+      // The team is loaded again too, so that someone who has just joined is recognised.
+      const [found, latest] = await Promise.all([store.extract(notes, date), refresh()]);
+      change({ review: toReview(found, latest?.profiles ?? profiles) });
       window.scrollTo({ top: 0 });
     });
   const save = () =>
     attempt("Saving", async () => {
       if (!title.trim()) throw new Error("Give the meeting a title first.");
-      const drafts = review?.drafts ?? [];
-      if (drafts.some((d) => !d.title.trim())) throw new Error("Every task needs a title.");
-      if (drafts.some((d) => d.unconfirmed)) throw new Error("Confirm or remove the tasks whose source is not in the notes.");
-      const id = await store.createMeeting({
-        title: title.trim(),
-        meeting_date: date,
-        original_notes: notes,
-        tasks: drafts.map((d) => ({
-          title: d.title.trim(),
-          description: d.description.trim(),
-          owner_id: d.owner_id,
-          owner_name: d.owner_id ? null : d.said_owner,
-          deadline: d.deadline,
-          priority: d.priority,
-          source_context: d.source_context,
-        })),
-      });
-      sessionStorage.removeItem(key);
+      if (!review) return;
+      const meeting = {
+        id: work.id, title: title.trim(), meeting_date: date, original_notes: notes, summary: review.summary.trim(), notes_access: notesAccess, extracted_by: review.extracted_by,
+        people: people.filter((id) => profiles.some((p) => p.id === id)), ...approved(review, profiles, tasks),
+      };
+      try {
+        await store.saveMeeting(meeting);
+      } catch (e) {
+        // The reason may be a task that changed meanwhile, so the page has to show the latest.
+        await refresh();
+        throw e;
+      }
+      await clear();
       await refresh();
-      router.push(href(`/meetings/${id}`));
-      notify.done(drafts.length ? `Saved ${drafts.length} ${drafts.length === 1 ? "task" : "tasks"}` : "Meeting saved without tasks");
+      router.push(href(`/meetings/${work.id}`));
+      notify.done(countText(review) ? `Saved ${countText(review)}` : "Meeting saved without tasks");
     });
 
   const tooLong = notes.length > LIMITS.notes;
@@ -114,35 +97,44 @@ export function NewMeeting() {
       </Field>
     </div>
   );
+  const status = stored === "saved" ? "Draft saved" : stored === "failed" ? "The draft is only in this tab for now. Check your connection." : null;
 
-  if (review) {
-    const actions = (
-      <>
-        <Button variant="secondary" disabled={busy !== null} onClick={() => change({ review: null })}>
-          Back to notes
-        </Button>
-        <Button disabled={busy !== null} onClick={save}>
-          {busy ?? (review.drafts.length ? `Approve ${review.drafts.length} ${review.drafts.length === 1 ? "task" : "tasks"}` : "Save without tasks")}
-        </Button>
-      </>
-    );
+  if (review)
     return (
       <>
-        <PageHeader title="Check the tasks" note="Nothing is saved until you approve it." />
-        <div className="mb-8">{details}</div>
-        <ReviewTasks notes={notes} date={date} review={review} onChange={(update) => setWork((w) => (w.review ? { ...w, review: { ...w.review, ...update(w.review) } } : w))} />
-        {/* Stays in view, so the button and any error are never far from the task being checked. */}
+        <PageHeader title="Check what we found" note="Nothing is saved to the team until you approve it." />
+        <div className="mb-8 space-y-4">
+          {details}
+          <PeoplePicker people={people} access={notesAccess} onPeople={(next) => change({ people: next })} onAccess={(next) => change({ notesAccess: next })} />
+        </div>
+        <ReviewTasks notes={notes} date={date} review={review} onChange={(update) => change((w) => (w.review ? { review: { ...w.review, ...update(w.review) } } : {}))} />
+        {/* Stays in view, so the button and any error are never far from what is being checked. */}
         <div className="sticky bottom-14 z-10 -mx-4 mt-8 space-y-2 border-t border-line bg-page px-4 py-3 md:bottom-0 md:mx-0 md:px-0">
           {error && <Alert>{error}</Alert>}
-          <div className="flex justify-end gap-2">{actions}</div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p role="status" className="mr-auto text-xs text-muted">
+              {status}
+            </p>
+            <Button variant="secondary" disabled={busy !== null} onClick={() => change({ review: null })}>
+              Back to notes
+            </Button>
+            <Button disabled={busy !== null} onClick={save}>
+              {busy ?? (countText(review) ? `Approve ${countText(review)}` : "Save without tasks")}
+            </Button>
+          </div>
         </div>
       </>
     );
-  }
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title="New meeting" note="Add your notes. Next, you check the tasks we find." />
+      <PageHeader title="New meeting" note="Add your notes. Next, you check the tasks we find.">
+        {(notes || title) && (
+          <Button variant="quiet" onClick={() => { const before = work; void clear(); notify.done("Draft thrown away", { label: "Undo", run: () => change(before) }); }}>
+            Start over
+          </Button>
+        )}
+      </PageHeader>
       <div className="space-y-5">
         {details}
         <Field
@@ -150,6 +142,7 @@ export function NewMeeting() {
           hint={
             <span className={tooLong ? "text-danger" : undefined}>
               {notes.length.toLocaleString()} of {LIMITS.notes.toLocaleString()} characters{tooLong && ". Shorten the notes or split them into two meetings."}
+              {status && `. ${status}`}
             </span>
           }
         >
@@ -187,6 +180,7 @@ export function NewMeeting() {
               if (file) void openFile(file);
             }}
           />
+          {audio && isLive(store) && <AudioInput transcribe={store.transcribe} disabled={busy !== null} onText={(text) => change((w) => ({ notes: [w.notes.trim(), text].filter(Boolean).join("\n") }))} />}
           {!notes && (
             <Button variant="quiet" onClick={() => change({ notes: SAMPLE_NOTES, title: title || SAMPLE_TITLE })}>
               Use sample notes
@@ -194,7 +188,7 @@ export function NewMeeting() {
           )}
         </div>
         <p className="text-xs text-muted">
-          Text, Word, PDF, and .vtt or .srt transcripts, up to 5 MB. {store.mode === "live" && "Google Gemini reads the text on its free tier, so leave out anything confidential. "}
+          Text, Word, PDF, and .vtt or .srt transcripts, up to 5 MB. {store.mode === "live" && `Google Gemini${audio ? ", or Groq when Gemini is busy," : ""} reads the text on a free tier, so leave out anything confidential. `}
           <Link href="/privacy" className="underline underline-offset-4">
             How your data is used
           </Link>

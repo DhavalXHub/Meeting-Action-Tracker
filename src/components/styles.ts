@@ -1,11 +1,12 @@
 /** Class names that server and client components both use. */
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
-export type Variant = "primary" | "secondary" | "quiet" | "danger";
+export type Variant = "primary" | "secondary" | "quiet" | "danger" | "quiet-danger";
 const VARIANT: Record<Variant, string> = {
   primary: "bg-ink text-surface hover:opacity-85",
   secondary: "border border-field bg-surface hover:bg-page",
   quiet: "text-muted hover:text-ink hover:bg-line/50",
+  "quiet-danger": "text-danger hover:bg-danger-soft",
   danger: "bg-danger text-surface hover:opacity-85",
 };
 export const buttonCls = (variant: Variant = "primary", className?: string) =>

@@ -35,7 +35,7 @@ export function SourceText({ notes, sources, selected, onSelect }: { notes: stri
           e.preventDefault();
           onSelect(key);
         }}
-        aria-pressed={selected === key} aria-label={`${notes.slice(start, end)} Task: ${label}`} onClick={() => onSelect(key)} className={cx("cursor-pointer", selected === key ? "bg-marker text-[#14171a]" : "bg-marker-soft hover:bg-marker hover:text-[#14171a]")}>
+        aria-pressed={selected === key} aria-label={`${notes.slice(start, end)} ${label}`} onClick={() => onSelect(key)} className={cx("cursor-pointer", selected === key ? "bg-marker text-[#14171a]" : "bg-marker-soft hover:bg-marker hover:text-[#14171a]")}>
         {notes.slice(start, end)}
       </span>,
     );

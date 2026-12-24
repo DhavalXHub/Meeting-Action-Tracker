@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { demoStore } from "@/lib/demo/demo-store";
 import { DEMO_PROFILES } from "@/lib/demo/seed";
+import { ROLE_LABEL } from "@/lib/types";
 import { Shell } from "./shell";
 import { ToastProvider } from "./ui";
 
@@ -39,7 +40,7 @@ function DemoShell({ children }: { children: ReactNode }) {
         >
           {DEMO_PROFILES.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.full_name} ({p.role === "admin" ? "admin" : "member"})
+              {p.full_name} ({ROLE_LABEL[p.role].toLowerCase()})
             </option>
           ))}
         </select>

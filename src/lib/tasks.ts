@@ -1,4 +1,7 @@
-import type { Meeting, Priority, Status, Task } from "./types";
+import type { Meeting, MeetingItem, Priority, Status, Task } from "./types";
+
+/** How many tasks one reply from the server holds. */
+export const TASK_PAGE = 2_000;
 
 const DAY = 86_400_000;
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
@@ -59,28 +62,68 @@ export const seriesKey = (title: string) =>
 export type Agenda = {
   lastMeeting: string | null;
   overdue: Task[];
-  open: Task[];
+  blocked: Task[];
   unclear: Task[];
+  open: Task[];
   finished: Task[];
+  questions: MeetingItem[];
 };
 
 /**
- * Builds the next agenda from facts only. Each open task appears once: overdue first,
- * then tasks missing an owner or date, then the rest.
+ * Builds the next agenda from facts only. Each open task appears once: overdue first, then
+ * blocked, then tasks missing an owner or date, then the rest.
  */
-export function buildAgenda(meetings: Meeting[], tasks: Task[], scope: { series?: string; person?: string }, today: string): Agenda {
+export function buildAgenda({ meetings, tasks, items }: { meetings: Meeting[]; tasks: Task[]; items: MeetingItem[] }, scope: { series?: string; person?: string }, today: string): Agenda {
   const inScope = meetings.filter((m) => !scope.series || seriesKey(m.title) === scope.series);
   const ids = new Set(inScope.map((m) => m.id));
-  const mine = tasks.filter((t) => ids.has(t.meeting_id) && (!scope.person || t.owner_id === scope.person)).sort(byDeadline);
+  const belongs = (t: Task) => (t.meeting_id ? ids.has(t.meeting_id) : !scope.series);
+  const mine = tasks.filter((t) => belongs(t) && (!scope.person || t.owner_id === scope.person)).sort(byDeadline);
   const lastMeeting = inScope.map((m) => m.meeting_date).filter((d) => d <= today).sort().at(-1) ?? null;
-  const overdue = mine.filter((t) => isOverdue(t, today));
-  const rest = mine.filter((t) => isOpen(t) && !overdue.includes(t));
-  const unclear = rest.filter((t) => !t.owner_id || !t.deadline);
+  const left = new Set(mine.filter(isOpen));
+  const take = (test: (t: Task) => boolean) => {
+    const taken = [...left].filter(test);
+    taken.forEach((t) => left.delete(t));
+    return taken;
+  };
   return {
     lastMeeting,
-    overdue,
-    unclear,
-    open: rest.filter((t) => !unclear.includes(t)),
-    finished: mine.filter((t) => !isOpen(t) && (!lastMeeting || t.updated_at.slice(0, 10) >= lastMeeting)),
+    overdue: take((t) => isOverdue(t, today)),
+    blocked: take((t) => t.status === "blocked"),
+    unclear: take((t) => !t.owner_id || !t.deadline),
+    open: take(() => true),
+    // Work finished before finishing times were recorded falls back to its last change.
+    finished: mine.filter((t) => !isOpen(t) && (!lastMeeting || dayOf(t.completed_at ?? t.updated_at) >= lastMeeting)),
+    questions: scope.person ? [] : items.filter((i) => i.kind === "question" && !i.answer && ids.has(i.meeting_id)),
   };
+}
+
+/** The local calendar day of a stored moment. */
+const dayOf = (moment: string) => todayIso(new Date(moment));
+
+/** Figures for the overview. Tasks finished before finishing times were recorded are left out, not guessed. */
+export function finishedFigures(tasks: Task[]) {
+  const done = tasks.filter((t) => t.completed_at);
+  const dated = done.filter((t) => t.deadline);
+  const days = done.map((t) => Math.max(0, daysBetween(dayOf(t.created_at), dayOf(t.completed_at!)))).sort((a, b) => a - b);
+  return {
+    dated: dated.length,
+    onTime: dated.filter((t) => dayOf(t.completed_at!) <= t.deadline!).length,
+    /** The middle value, so one very old task does not distort it. */
+    typicalDays: days.length ? days[Math.floor(days.length / 2)] : null,
+  };
+}
+
+/** Tasks added and finished in each of the last weeks, oldest first. Weeks start on Monday. */
+export function weeklyTrend(tasks: Task[], today: string, weeks = 8): { start: string; added: number; finished: number }[] {
+  const weekday = (new Date(today).getUTCDay() + 6) % 7;
+  const start = (week: number) => new Date(Date.parse(today) - (weekday + 7 * (weeks - 1 - week)) * DAY).toISOString().slice(0, 10);
+  const trend = Array.from({ length: weeks }, (_, i) => ({ start: start(i), added: 0, finished: 0 }));
+  const weekOf = (moment: string) => trend[Math.floor(daysBetween(trend[0].start, dayOf(moment)) / 7)];
+  for (const t of tasks) {
+    const added = weekOf(t.created_at);
+    if (added) added.added++;
+    const finished = t.completed_at && weekOf(t.completed_at);
+    if (finished) finished.finished++;
+  }
+  return trend;
 }

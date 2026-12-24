@@ -2,7 +2,7 @@
 // LLM response is unusable, and to double-check the LLM. Conservative by design:
 // it prefers missing a task over inventing one.
 import { findDeadline } from "./dates";
-import type { ExtractedTask } from "./types";
+import type { ExtractedItem, ExtractedTask } from "./types";
 
 const MODAL = /\b(will|shall|should|must|needs? to|has to|have to|is going to|are going to|to)\b/i;
 const NON_ACTION = /^(we )?(discussed|talked|reviewed|noted|agreed that|decided|the team discussed|there was)\b/i;
@@ -66,7 +66,22 @@ function readPeople(subject: string): string | null {
   return names.map((n) => n[0].toUpperCase() + n.slice(1)).join(" and ");
 }
 
-export function heuristicExtract(notes: string, meetingDate: string): ExtractedTask[] {
+const DECISION = /^(?:decision|decided|agreed)\s*[:\-]\s*(.+)/i;
+const DECIDED = /^(?:(?:we|the (?:team|group)|everyone|all)\s+)?(?:have\s+)?(?:decided|agreed)\s+(?:to|that|on|not to)\s+.+/i;
+const QUESTION = /^(?:open\s+)?question\s*[:\-]\s*(.+)/i;
+
+/** Decisions and open questions that are written as such. A question in a conversation may have been answered, so only marked ones count. */
+export function heuristicItems(notes: string): ExtractedItem[] {
+  return splitSentences(notes).flatMap((raw): ExtractedItem[] => {
+    const decision = raw.match(DECISION)?.[1] ?? raw.match(DECIDED)?.[0];
+    const question = raw.match(QUESTION)?.[1];
+    const body = question ?? decision;
+    if (!body) return [];
+    return [{ kind: question ? "question" : "decision", body: (body[0].toUpperCase() + body.slice(1)).slice(0, 500), source_context: raw.slice(0, 1000), in_notes: true }];
+  });
+}
+
+export function heuristicExtract(notes: string, meetingDate: string, dayFirst = true): ExtractedTask[] {
   const out: ExtractedTask[] = [];
   for (const line of readLines(notes)) {
     const { raw } = line;
@@ -93,7 +108,7 @@ export function heuristicExtract(notes: string, meetingDate: string): ExtractedT
     else if (!group) owner = readPeople(subject) ?? sentence.match(/\b(?:assigned to|owner:?)\s+([A-Z][a-z]+)/)?.[1] ?? null;
     if (!owner && /^(we|i|you)$/i.test(subject)) subject = "";
 
-    const dl = findDeadline(sentence, meetingDate);
+    const dl = findDeadline(sentence, meetingDate, dayFirst);
     if (dl) {
       const re = new RegExp("\\s*\\b(by|on|before|due)?\\s*(the\\s+)?" + dl.phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
       predicate = predicate.replace(re, "");
@@ -116,7 +131,6 @@ export function heuristicExtract(notes: string, meetingDate: string): ExtractedT
       deadline_text: dl?.phrase ?? null,
       priority,
       source_context: raw.slice(0, 1000),
-      status: "pending",
       flags: [],
     });
   }

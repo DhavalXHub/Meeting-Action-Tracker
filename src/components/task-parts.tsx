@@ -1,6 +1,6 @@
 "use client";
 import { Check } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { daysBetween, isOpen, isOverdue } from "@/lib/tasks";
 import { PRIORITIES, STATUS_LABEL, STATUSES, type Priority, type Profile, type Status, type Task } from "@/lib/types";
 import { useApp } from "./app-context";
@@ -21,6 +21,23 @@ export function DueDate({ task }: { task: Task }) {
   );
 }
 
+/** What a list says about a task besides its owner and date. */
+export function TaskNotes({ task, statusShown }: { task: Task; statusShown?: boolean }) {
+  const steps = task.checklist.length;
+  return (
+    <>
+      {task.status === "in_progress" && !statusShown && <span>In progress</span>}
+      {task.status === "blocked" && <span className="font-medium text-ink">Blocked: {task.blocked_reason}</span>}
+      {task.priority === "high" && isOpen(task) && <span className="font-medium text-ink">High priority</span>}
+      {steps > 0 && isOpen(task) && (
+        <span>
+          {task.checklist.filter((c) => c.done).length} of {steps} steps
+        </span>
+      )}
+    </>
+  );
+}
+
 /** One tap completes a task; another reopens it. */
 export function DoneButton({ task }: { task: Task }) {
   const { setStatus } = useApp();
@@ -37,7 +54,7 @@ export function DoneButton({ task }: { task: Task }) {
 export function StatusSelect({ task }: { task: Task }) {
   const { setStatus } = useApp();
   return (
-    <select aria-label={`Status of ${task.title}`} className={`${fieldCls} w-full px-2`} value={task.status} onChange={(e) => void setStatus(task, e.target.value as Status)}>
+    <select aria-label={`Status of ${task.title}`} className={cx(fieldCls, "w-full px-2", task.status === "blocked" && "border-ink font-medium")} value={task.status} onChange={(e) => void setStatus(task, e.target.value as Status)}>
       {STATUSES.map((s) => (
         <option key={s} value={s}>
           {STATUS_LABEL[s]}
@@ -71,10 +88,16 @@ export function PriorityOptions() {
 export type BulkChange = { owner_id?: string; deadline?: string; priority?: Priority };
 
 /** Sets owner, date or priority on every selected task at once. */
-export function BulkBar({ count, onApply, onClear }: { count: number; onApply: (change: BulkChange) => void; onClear: () => void }) {
+export function BulkBar({ count, onApply, onClear, children }: { count: number; onApply: (change: BulkChange) => void; onClear: () => void; children?: ReactNode }) {
   const { profiles } = useApp();
   const [change, setChange] = useState<BulkChange>({});
-  const set = (key: keyof BulkChange, value: string) => setChange((c) => ({ ...c, [key]: value || undefined }));
+  const set = (key: keyof BulkChange, value: string) => 
+    setChange((c) => {
+      const next = { ...c, [key]: value };
+      // A field that was cleared again must not be sent, or it would clear the tasks too.
+      if (!value) delete next[key];
+      return next;
+    });
   return (
     <div role="group" aria-label="Change selected tasks" className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-md border border-ink bg-surface p-2">
       <span className="px-1 font-medium">{count} selected</span>
@@ -86,9 +109,10 @@ export function BulkBar({ count, onApply, onClear }: { count: number; onApply: (
         <option value="">Keep priority</option>
         <PriorityOptions />
       </select>
-      <Button disabled={!Object.values(change).some(Boolean)} onClick={() => onApply(change)}>
+      <Button disabled={Object.keys(change).length === 0} onClick={() => onApply(change)}>
         Apply
       </Button>
+      {children}
       <Button variant="quiet" onClick={onClear}>
         Clear
       </Button>

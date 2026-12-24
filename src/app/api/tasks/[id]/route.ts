@@ -1,35 +1,21 @@
-import { DatabaseError, errorResponse, HttpError, parseId, readBody, requireUser } from "@/lib/server-auth";
-import { TaskPatchSchema } from "@/lib/types";
+import { forMembers, HttpError, mustChange, readBody, run } from "@/lib/api";
+import { TaskPatchSchema } from "@/lib/schemas";
 
-type Context = { params: Promise<{ id: string }> };
+/** The latest comments and history, oldest first, which only an open task needs. */
+export const GET = forMembers(async ({ db, workspace, id }) => {
+  const [comments, events] = await Promise.all([
+    run(db.from("task_comments").select("id,author_id,author_name,body,created_at").eq("workspace_id", workspace).eq("task_id", id).order("created_at", { ascending: false }).limit(500)),
+    run(db.from("task_events").select("id,actor_name,field,old_value,new_value,created_at").eq("workspace_id", workspace).eq("task_id", id).order("id", { ascending: false }).limit(500)),
+  ]);
+  return { comments: comments?.reverse() ?? [], events: events?.reverse() ?? [] };
+});
 
-export async function PATCH(req: Request, ctx: Context) {
-  try {
-    const { db, role, userId } = await requireUser(req);
-    const id = parseId((await ctx.params).id);
-    const patch = await readBody(req, TaskPatchSchema);
-    if (Object.keys(patch).length === 0) throw new HttpError(400, "Nothing to update");
-    // Employees may only change the status of their own tasks (also enforced by RLS + trigger).
-    if (role !== "admin" && Object.keys(patch).some((k) => k !== "status")) throw new HttpError(403, "Only admins can change more than the status");
-    let query = db.from("tasks").update(patch).eq("id", id);
-    if (role !== "admin") query = query.eq("owner_id", userId);
-    const { data, error } = await query.select("id");
-    if (error) throw new DatabaseError(error);
-    if (!data.length) throw new HttpError(404, "This task no longer exists or is not yours");
-    return new Response(null, { status: 204 });
-  } catch (e) {
-    return errorResponse(e);
-  }
-}
+// What a member may change is decided by the database, which knows whose task it is.
+export const PATCH = forMembers(async ({ req, db, workspace, id }) => {
+  const { accepted, ...patch } = await readBody(req, TaskPatchSchema);
+  const change = accepted === undefined ? patch : { ...patch, accepted_at: accepted ? new Date().toISOString() : null };
+  if (Object.keys(change).length === 0) throw new HttpError(400, "Nothing to update");
+  return mustChange(db.from("tasks").update(change).eq("workspace_id", workspace).eq("id", id).select("id"), "task");
+});
 
-export async function DELETE(req: Request, ctx: Context) {
-  try {
-    const { db } = await requireUser(req, "admin");
-    const { data, error } = await db.from("tasks").delete().eq("id", parseId((await ctx.params).id)).select("id");
-    if (error) throw new DatabaseError(error);
-    if (!data.length) throw new HttpError(404, "This task no longer exists");
-    return new Response(null, { status: 204 });
-  } catch (e) {
-    return errorResponse(e);
-  }
-}
+export const DELETE = forMembers(({ db, workspace, id }) => mustChange(db.from("tasks").delete().eq("workspace_id", workspace).eq("id", id).select("id"), "task"));

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heuristicExtract } from "../src/lib/heuristic";
+import { heuristicExtract, heuristicItems } from "../src/lib/heuristic";
 import { findDeadline } from "../src/lib/dates";
-import { LlmResponseSchema, ExtractRequestSchema, TaskPatchSchema, CreateMeetingSchema } from "../src/lib/types";
+import { LlmResponseSchema, ExtractRequestSchema, TaskPatchSchema } from "../src/lib/schemas";
 
 // 2026-12-16 is a Wednesday.
 const MEETING = "2026-12-16";
@@ -12,7 +12,6 @@ test("TEST 1: single task with owner and relative deadline", () => {
   assert.equal(t.length, 1);
   assert.equal(t[0].owner_name, "Rahul");
   assert.equal(t[0].deadline, "2026-12-18");
-  assert.equal(t[0].status, "pending");
   assert.match(t[0].title, /complete payment integration/i);
 });
 
@@ -45,6 +44,18 @@ test("deadline resolution", () => {
   assert.equal(findDeadline("soon", MEETING)?.date, null);
 });
 
+test("the workspace decides whether 5/1 is 5 January or 1 May", () => {
+  assert.equal(findDeadline("by 05/01/2027", MEETING, true)?.date, "2027-01-05");
+  assert.equal(findDeadline("by 05/01/2027", MEETING, false)?.date, "2027-05-01");
+  assert.equal(findDeadline("by 5/1", MEETING, false)?.date, "2027-05-01");
+  assert.equal(findDeadline("by 25/12/2026", MEETING, false)?.date, null);
+});
+
+test("only decisions and questions written as such are found by the rules", () => {
+  const found = heuristicItems("Decision: launch in March.\nWe agreed to hire a tester.\nOpen question: who hosts?\nIs it raining? Yes.\nThe launch could be in May.\nRahul decided nothing.");
+  assert.deepEqual(found.map((i) => [i.kind, i.body]), [["decision", "Launch in March."], ["decision", "We agreed to hire a tester."], ["question", "Who hosts?"]]);
+});
+
 test("malformed LLM payloads are rejected", () => {
   assert.equal(LlmResponseSchema.safeParse({}).success, false);
   assert.equal(LlmResponseSchema.safeParse({ tasks: [{ title: "" }] }).success, false);
@@ -59,5 +70,10 @@ test("input validation", () => {
   assert.equal(ExtractRequestSchema.safeParse({ notes: "x", meeting_date: "12/16/2026" }).success, false);
   assert.equal(TaskPatchSchema.safeParse({ role: "admin" }).success, false); // unknown keys rejected
   assert.equal(TaskPatchSchema.safeParse({ status: "done" }).success, false);
-  assert.equal(CreateMeetingSchema.safeParse({ title: " ", meeting_date: MEETING, original_notes: "", tasks: [] }).success, false);
+});
+
+test("too much text from the model is cut, and the rest of its answer is kept", () => {
+  const long = "word ".repeat(1_000);
+  const { tasks, decisions, summary } = LlmResponseSchema.parse({ tasks: Array(60).fill({ title: long, description: long, owner_name: "Rahul" }), decisions: [{ text: long, source_context: long }], summary: long });
+  assert.deepEqual([tasks.length, tasks[0].title.length, tasks[0].owner_name, decisions[0].text.length, decisions[0].source_context.length, summary.length], [50, 300, "Rahul", 500, 1_000, 2_000]);
 });
