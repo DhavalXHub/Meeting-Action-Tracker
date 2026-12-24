@@ -405,7 +405,7 @@ test("a shared recap shows no notes unless chosen, and ends when cancelled or ex
   const plain = await link(false);
   assert.equal((await read(plain))!.title, "Weekly sync");
   assert.equal((await read(plain))!.notes, null);
-  assert.ok(!JSON.stringify(await read(plain)).includes("example.com"));
+  assert.doesNotMatch(JSON.stringify(await read(plain)), /@/, "no address of anyone in the team");
   assert.match((await read(await link(true)))!.notes!, /Zebra/);
   await rows("update public.share_links set expires_at = now() where include_notes = false");
   assert.equal(await read(plain), null);
