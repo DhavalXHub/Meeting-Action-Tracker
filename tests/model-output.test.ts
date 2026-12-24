@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import "./server-only-stub";
 
 test("model output parsing and post-processing", async () => {
-  const { parseModelOutput, postProcess, extractTasks } = await import("../src/lib/extract");
+  const { postProcess } = await import("../src/lib/checks");
+  const { parseModelOutput, extractTasks } = await import("../src/lib/extract");
   assert.throws(() => parseModelOutput(""), /empty/);
   assert.throws(() => parseModelOutput("not json"), /malformed/);
   assert.throws(() => parseModelOutput('{"items":[]}'), /structure/);

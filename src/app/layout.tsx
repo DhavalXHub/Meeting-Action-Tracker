@@ -1,29 +1,29 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Hanken_Grotesk, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+const hanken = Hanken_Grotesk({ variable: "--font-hanken", subsets: ["latin"] });
+const sourceSerif = Source_Serif_4({ variable: "--font-source-serif", subsets: ["latin"] });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+// Each response carries its own security nonce, so pages cannot be prerendered.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Meeting Action Tracker",
-  description: "Turn meeting notes into owned, trackable action items.",
+  title: { default: "Meeting Action Tracker", template: "%s · Meeting Action Tracker" },
+  description: "Turn meeting notes into owned tasks, then see them through to done.",
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7f8" },
+    { media: "(prefers-color-scheme: dark)", color: "#111416" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full">{children}</body>
+    <html lang="en" className={`${hanken.variable} ${sourceSerif.variable} antialiased`}>
+      <body className="min-h-dvh text-sm">{children}</body>
     </html>
   );
 }

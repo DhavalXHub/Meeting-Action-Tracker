@@ -1,7 +1,8 @@
 import "server-only";
-import { findDeadline, weekdayName } from "./dates";
-import { heuristicExtract, splitSentences } from "./heuristic";
-import { LlmResponseSchema, PRIORITIES, type ExtractedTask, type ReviewFlag } from "./types";
+import { leftOut, postProcess } from "./checks";
+import { weekdayName } from "./dates";
+import { heuristicExtract } from "./heuristic";
+import { LlmResponseSchema, PRIORITIES, type ExtractedTask } from "./types";
 
 export type ExtractionResult = {
   tasks: ExtractedTask[];
@@ -48,51 +49,6 @@ const RESPONSE_SCHEMA = {
     },
   },
 };
-
-/** Lower-cases and reduces punctuation and spacing to single spaces, padded so whole words can be searched. */
-const normalise = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim()} `;
-
-const compatible = (a: string, b: string) => a === b || !a.trim() || !b.trim();
-
-/** The date is worked out in code. The AI's own date is kept only when code cannot read the phrase. */
-function resolveDeadline(t: ExtractedTask, sentences: string[], meetingDate: string): { deadline: string | null; flags: ReviewFlag[] } {
-  const source = normalise(t.source_context);
-  const phrase = t.deadline_text ?? (t.deadline && source.trim() ? (sentences.find((s) => normalise(s).includes(source)) ?? null) : null);
-  const read = phrase ? findDeadline(phrase, meetingDate) : null;
-  const deadline = read ? read.date : t.deadline;
-  if (!deadline) return { deadline, flags: [t.deadline_text ? "ambiguous_deadline" : "missing_deadline"] };
-  return { deadline, flags: t.deadline && read?.date !== t.deadline ? ["check_deadline"] : [] };
-}
-
-/** Checks everything the extractor claims against the notes themselves. */
-export function postProcess(tasks: ExtractedTask[], notes: string, meetingDate: string): ExtractedTask[] {
-  const allNotes = normalise(notes);
-  const sentences = splitSentences(notes);
-  const inNotes = (s: string | null) => !!s && normalise(s).trim() !== "" && allNotes.includes(normalise(s));
-  const everyNameInNotes = (s: string) => s.split(/\s+and\s+|\s*[,&]\s*/i).every(inNotes);
-  const seen: { title: string; owner: string; source: string }[] = [];
-  const result: ExtractedTask[] = [];
-  for (const t of tasks) {
-    const owner = t.owner_name && everyNameInNotes(t.owner_name) ? t.owner_name : null;
-    const key = { title: normalise(t.title), owner: normalise(owner ?? ""), source: normalise(t.source_context) };
-    if (!key.title.trim()) continue;
-    if (seen.some((s) => s.title === key.title && compatible(s.owner, key.owner) && compatible(s.source, key.source))) continue;
-    seen.push(key);
-    const { deadline, flags } = resolveDeadline(t, sentences, meetingDate);
-    if (!owner) flags.unshift("missing_owner");
-    if (!inNotes(t.source_context)) flags.push("source_not_found");
-    result.push({ ...t, owner_name: owner, owner_group: inNotes(t.owner_group) ? t.owner_group : null, deadline, status: "pending", flags });
-  }
-  return result;
-}
-
-function leftOut(found: ExtractedTask[], ruleBased: ExtractedTask[]): ExtractedTask[] {
-  const covered = found.map((t) => normalise(t.source_context)).filter((s) => s.trim());
-  return ruleBased.filter((t) => {
-    const source = normalise(t.source_context);
-    return !covered.some((c) => c.includes(source) || source.includes(c));
-  });
-}
 
 /** Parses raw model text into validated tasks. Throws on malformed output. */
 export function parseModelOutput(text: string): ExtractedTask[] {
