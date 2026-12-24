@@ -1,14 +1,14 @@
 "use client";
-import { Download } from "lucide-react";
+import { Columns3, Download, List, Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { tasksToCsv } from "@/lib/export";
 import { byDeadline, DUE_LABEL, filterTasks, isOpen, type TaskFilters } from "@/lib/tasks";
-import { PRIORITIES, STATUS_LABEL, STATUSES, type Task } from "@/lib/types";
+import { PRIORITIES, STATUS_LABEL, STATUSES, type Status, type Task } from "@/lib/types";
 import { useApp } from "./app-context";
-import { TaskDialog } from "./task-dialog";
-import { BulkBar, type BulkChange, capitalise, DueDate, StatusSelect } from "./task-parts";
-import { Button, cx, download, Empty, fieldCls, PageHeader, useNotify } from "./ui";
+import { NewTaskDialog, TaskDialog } from "./task-dialog";
+import { BulkBar, type BulkChange, capitalise, DueDate, StatusSelect, TaskNotes } from "./task-parts";
+import { Button, cx, Dialog, download, Empty, Field, fieldCls, PageHeader, SectionTitle, useNotify } from "./ui";
 
 const PAGE = 100;
 const SORTS = {
@@ -28,16 +28,41 @@ function useFilters() {
     else next.delete(key);
     window.history.replaceState(null, "", next.size ? `?${next}` : window.location.pathname);
   };
-  return { get, set, clear: () => window.history.replaceState(null, "", window.location.pathname), any: params.size > 0 };
+  return { get, set, clear: () => window.history.replaceState(null, "", window.location.pathname), any: [...params.keys()].some((k) => k !== "view"), text: params.toString() };
+}
+
+type Saved = { name: string; query: string };
+/** Named filters, kept in this browser for this workspace. */
+function useSavedFilters(key: string) {
+  const [list, setList] = useState<Saved[]>([]);
+  useEffect(() => {
+    try {
+      // Read after the first drawing, because the server has no storage.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setList(JSON.parse(localStorage.getItem(key) ?? "[]"));
+    } catch {
+      // Unreadable filters are left out.
+    }
+  }, [key]);
+  const save = (next: Saved[]) => {
+    localStorage.setItem(key, JSON.stringify(next));
+    setList(next);
+  };
+  return { list, save };
 }
 
 export function TasksPage() {
-  const { tasks, profiles, today, isAdmin, ownerOf, meetingOf, updateTask } = useApp();
+  const { workspace, tasks, profiles, today, isAdmin, ownerOf, meetingOf, updateTask } = useApp();
   const notify = useNotify();
   const filters = useFilters();
   const [editing, setEditing] = useState<Task | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(PAGE);
+  const [adding, setAdding] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const saved = useSavedFilters(`mat-filters-${workspace.id}`);
+  const current = saved.list.find((f) => f.query === filters.text);
+  const board = filters.get("view") === "board";
 
   const sort: Sort = filters.get("sort") in SORTS ? (filters.get("sort") as Sort) : "deadline";
   const query = Object.fromEntries(["q", "status", "owner", "priority", "due"].map((k) => [k, filters.get(k)])) as TaskFilters;
@@ -70,6 +95,14 @@ export function TasksPage() {
             <Download size={16} /> Download this list
           </Button>
         )}
+        <Button variant="secondary" onClick={() => filters.set("view", board ? "" : "board")}>
+          {board ? <List size={16} /> : <Columns3 size={16} />} {board ? "Show as list" : "Show as board"}
+        </Button>
+        {isAdmin && (
+          <Button onClick={() => setAdding(true)}>
+            <Plus size={16} /> New task
+          </Button>
+        )}
       </PageHeader>
       <div role="search" className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <input type="search" aria-label="Search tasks" placeholder="Search tasks" value={filters.get("q")} onChange={(e) => filters.set("q", e.target.value)} className={cx(fieldCls, "col-span-2 sm:w-56")} />
@@ -83,10 +116,33 @@ export function TasksPage() {
             Clear
           </Button>
         )}
+        {filters.any && !current && (
+          <Button variant="quiet" onClick={() => setNaming(true)}>
+            Save this filter
+          </Button>
+        )}
+        {current && (
+          <Button variant="quiet" onClick={() => saved.save(saved.list.filter((f) => f !== current))}>
+            Forget “{current.name}”
+          </Button>
+        )}
       </div>
+      {saved.list.length > 0 && (
+        <ul aria-label="Saved filters" className="mb-4 flex flex-wrap gap-2">
+          {saved.list.map((f) => (
+            <li key={f.query}>
+              <button aria-pressed={f === current} onClick={() => window.history.replaceState(null, "", `?${f.query}`)} className={cx("min-h-11 rounded-md border px-3 md:min-h-8", f === current ? "border-ink font-medium" : "border-line text-muted hover:text-ink")}>
+                {f.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {isAdmin && chosen.length > 0 && <BulkBar count={chosen.length} onApply={applyToSelected} onClear={() => setSelected(new Set())} />}
       {rows.length === 0 ? (
         <Empty title={tasks.length ? "No tasks match" : "No tasks yet"}>{tasks.length ? "Remove a filter to see more." : "Tasks appear here once you approve them from a meeting."}</Empty>
+      ) : board ? (
+        <Board tasks={rows} limit={limit} onOpen={setEditing} />
       ) : (
         <>
           <div className="flex items-center gap-x-3 border-b border-ink/70 text-xs text-muted md:grid md:grid-cols-[auto_1fr_10rem_12rem_8.5rem]">
@@ -127,9 +183,11 @@ export function TasksPage() {
               </label>
               <button className="col-span-2 min-w-0 py-1 text-left md:col-span-1" onClick={() => setEditing(t)}>
                 <span className={cx("block font-medium", t.status === "completed" && "text-muted line-through")}>{t.title}</span>
-                <span className="block truncate text-muted">
-                  {t.priority === "high" && <strong className="font-medium text-ink">High priority, </strong>}
-                  {meetingOf(t)}
+                <span className="block text-muted">
+                  <span className="flex flex-wrap gap-x-3">
+                    {meetingOf(t) && <span>{meetingOf(t)}</span>}
+                    <TaskNotes task={t} />
+                  </span>
                 </span>
               </button>
               <div className="min-w-0 md:contents">
@@ -148,6 +206,74 @@ export function TasksPage() {
         </Button>
       )}
       {editing && <TaskDialog task={editing} onClose={() => setEditing(null)} />}
+      {adding && <NewTaskDialog onClose={() => setAdding(false)} />}
+      {naming && (
+        <Dialog title="Save this filter" onClose={() => setNaming(false)}>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saved.save([...saved.list, { name: String(new FormData(e.currentTarget).get("name")).trim(), query: filters.text }]);
+              setNaming(false);
+            }}
+          >
+            <Field label="Name" hint="Kept in this browser">
+              <input name="name" required pattern=".*\S.*" maxLength={40} className={`${fieldCls} w-full`} />
+            </Field>
+            <div className="flex justify-end">
+              <Button type="submit">Save</Button>
+            </div>
+          </form>
+        </Dialog>
+      )}
     </>
+  );
+}
+
+/** One column per status. Cards move by dragging, or with the status menu on each card. */
+function Board({ tasks, limit, onOpen }: { tasks: Task[]; limit: number; onOpen: (t: Task) => void }) {
+  const { ownerOf, setStatus } = useApp();
+  const [over, setOver] = useState<Status | null>(null);
+  return (
+    <div className="grid gap-6 md:grid-cols-4 md:gap-3">
+      {STATUSES.map((status) => {
+        const list = tasks.filter((t) => t.status === status);
+        return (
+          <section
+            key={status}
+            aria-label={STATUS_LABEL[status]}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setOver(status);
+            }}
+            onDragLeave={() => setOver(null)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(null);
+              const task = tasks.find((t) => t.id === e.dataTransfer.getData("text/plain"));
+              if (task && task.status !== status) void setStatus(task, status);
+            }}
+            className={cx("rounded-md md:min-h-60", over === status && "bg-line/60")}
+          >
+            <SectionTitle count={list.length}>{STATUS_LABEL[status]}</SectionTitle>
+            <ul className="space-y-2 pt-2">
+              {list.slice(0, limit).map((t) => (
+                <li key={t.id} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)} className="rounded-md border border-line bg-surface p-3">
+                  <button className="mb-1 block w-full text-left font-medium" onClick={() => onOpen(t)}>
+                    {t.title}
+                  </button>
+                  <p className="mb-2 flex flex-wrap gap-x-3 text-muted">
+                    <span className={cx(!t.owner_id && "font-medium text-ink")}>{ownerOf(t)}</span>
+                    <DueDate task={t} />
+                    {t.status === "blocked" && <span>{t.blocked_reason}</span>}
+                  </p>
+                  <StatusSelect task={t} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
   );
 }

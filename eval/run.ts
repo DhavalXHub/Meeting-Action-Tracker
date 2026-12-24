@@ -5,26 +5,27 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { leftOut, normalise, postProcess } from "../src/lib/checks";
 import { findDeadline } from "../src/lib/dates";
 import { heuristicExtract } from "../src/lib/heuristic";
+import type { ModelAnswer } from "../src/lib/extract";
 import type { ExtractedTask } from "../src/lib/types";
 import { ATTACK_CASES, CASES, type Case, type Expected } from "./cases";
 import { PHRASES } from "./phrases";
 
 const FILE = "eval/gemini-answers.json";
-type Answer = { ms: number; tasks: ExtractedTask[] };
+type Answer = { ms: number } & Partial<ModelAnswer> & Pick<ModelAnswer, "tasks">;
 const answers: Record<string, Answer> = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : {};
 
 async function askGemini() {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("GEMINI_API_KEY is not set");
-  const { geminiExtract } = await import("../src/lib/extract");
+  const { providers } = await import("../src/lib/extract");
+  const gemini = providers().find((p) => p.engine === "gemini");
+  if (!gemini) throw new Error("GEMINI_API_KEY is not set");
   // One at a time with a pause: the free tier has a low limit per minute, which the live app shares.
   let refused = 0;
   for (const c of [...CASES, ...ATTACK_CASES].filter((x) => !answers[x.id])) {
     const start = performance.now();
     try {
-      const tasks = await geminiExtract(c.notes, c.date, key);
-      answers[c.id] = { ms: Math.round(performance.now() - start), tasks };
+      const answer = await gemini.ask(c.notes, c.date);
+      answers[c.id] = { ms: Math.round(performance.now() - start), ...answer };
       writeFileSync(FILE, JSON.stringify(Object.fromEntries(Object.entries(answers).sort()), null, 1) + "\n");
       refused = 0;
     } catch (e) {

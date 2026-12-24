@@ -153,11 +153,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Accepts a plain date, or a moment, which is shown as the reader's own calendar day. */
 export function formatDate(iso: string): string {
-  const date = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  const date = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);
   const sameYear = date.getFullYear() === new Date().getFullYear();
   return date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: sameYear ? undefined : "numeric" });
 }
+
+export const formatMoment = (iso: string) => {
+  const date = new Date(iso);
+  const today = date.toDateString() === new Date().toDateString();
+  return today ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : formatDate(iso);
+};
 
 export function download(name: string, type: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));

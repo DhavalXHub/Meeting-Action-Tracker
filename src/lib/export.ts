@@ -3,8 +3,8 @@ import { STATUS_LABEL, type Meeting, type MeetingItem, type Task } from "./types
 /** Spreadsheets run cells that start with these characters as formulas, so they are prefixed with a quote. */
 const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
 
-export function tasksToCsv(tasks: Task[], ownerOf: (t: Task) => string, meetingOf: (t: Task) => string): string {
-  const rows = tasks.map((t) => [t.title, t.description, ownerOf(t), t.deadline ?? "", t.priority, STATUS_LABEL[t.status], meetingOf(t), t.source_context]);
+export function tasksToCsv(tasks: Task[], ownerOf: (t: Task) => string, meetingOf: (t: Task) => string | null): string {
+  const rows = tasks.map((t) => [t.title, t.description, ownerOf(t), t.deadline ?? "", t.priority, STATUS_LABEL[t.status], meetingOf(t) ?? "", t.source_context]);
   const head = ["Task", "Description", "Owner", "Deadline", "Priority", "Status", "Meeting", "Source"];
   // The byte order mark makes Excel read the file as UTF-8.
   return "\uFEFF" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
@@ -33,7 +33,7 @@ function fold(line: string): string {
 export type Deadline = { id: string; title: string; description: string; deadline: string; meeting: string | null };
 
 /** All-day calendar entries for the open tasks that have a deadline. */
-export const tasksToIcs = (tasks: Task[], meetingOf: (t: Task) => string, now?: Date): string =>
+export const tasksToIcs = (tasks: Task[], meetingOf: (t: Task) => string | null, now?: Date): string =>
   deadlinesToIcs(tasks.flatMap((t) => (t.deadline && t.status !== "completed" ? [{ ...t, deadline: t.deadline, meeting: meetingOf(t) }] : [])), now);
 
 export function deadlinesToIcs(tasks: Deadline[], now = new Date()): string {

@@ -47,8 +47,9 @@ const COPY: Record<Mode, { title: string; submit: string }> = {
   forgot: { title: "Reset your password", submit: "Send reset link" },
 };
 
-function AccountForm() {
-  const [mode, setMode] = useState<Mode>("in");
+/** `returnTo` is where the person lands after confirming an address or signing in with Google. */
+export function AccountForm({ start = "in", returnTo = "" }: { start?: Mode; returnTo?: string }) {
+  const [mode, setMode] = useState<Mode>(start);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
@@ -69,7 +70,7 @@ function AccountForm() {
     const value = (name: string) => String(form.get(name) ?? "");
     const email = value("email").trim();
     const { auth } = supabase();
-    const { origin } = window.location;
+    const origin = window.location.origin;
     setBusy(true);
     setError(null);
     setSent(null);
@@ -77,13 +78,13 @@ function AccountForm() {
       const { error } = await auth.signInWithPassword({ email, password: value("password") });
       if (error) setError(error.code === "invalid_credentials" ? "That email and password do not match. Try again, or reset your password." : error.message);
     } else if (mode === "up") {
-      const { data, error } = await auth.signUp({ email, password: value("password"), options: { data: { full_name: value("name").trim() }, emailRedirectTo: origin } });
+      const { data, error } = await auth.signUp({ email, password: value("password"), options: { data: { full_name: value("name").trim() }, emailRedirectTo: origin + returnTo } });
       if (error) setError(error.message);
       else if (!data.session) setSent(`Open the link we sent to ${email} to finish.`);
     } else {
       const { error } = await auth.resetPasswordForEmail(email, { redirectTo: `${origin}/reset-password` });
       if (error) setError(error.message);
-      else setSent(`If ${email} has an account, a reset link is on its way.`);
+      else setSent(`If ${email} has an account, a reset link is on its way. Free email delivery is slow and limited, so allow a few minutes.`);
     }
     setBusy(false);
   };
@@ -95,7 +96,7 @@ function AccountForm() {
         {COPY[mode].title}
       </h2>
       {google && mode !== "forgot" && (
-        <Button variant="secondary" className="mt-4 w-full" onClick={() => void supabase().auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin } })}>
+        <Button variant="secondary" className="mt-4 w-full" onClick={() => void supabase().auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + returnTo } })}>
           Continue with Google
         </Button>
       )}

@@ -13,6 +13,8 @@
   --danger: #b3261e;
   --danger-soft: #fdecea;
   --ok: #1d6b45;
+  --series-1: #257de0;
+  --series-2: #f47230;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -28,6 +30,8 @@
     --danger: #ff9389;
     --danger-soft: #3a1c1a;
     --ok: #82d4a7;
+    --series-1: #338ced;
+    --series-2: #e76624;
   }
 }
 
@@ -45,6 +49,8 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-ok: var(--ok);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
 }
 
 @layer base {
