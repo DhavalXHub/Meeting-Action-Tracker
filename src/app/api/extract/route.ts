@@ -1,19 +1,17 @@
-import { extractTasks } from "@/lib/extract";
-import { errorResponse, HttpError, rateLimit, readBody, requireUser } from "@/lib/server-auth";
+import { addressHash, forAdmins, HttpError, readBody, run } from "@/lib/api";
+import { extractFromNotes } from "@/lib/extract";
 import { ExtractRequestSchema } from "@/lib/types";
 
 const MAX_BYTES = 250_000; // 50,000 characters, allowing for scripts that need several bytes each
+const LIMIT: Record<string, string> = {
+  user: "You have reached today's limit for AI requests.",
+  workspace: "This workspace has reached today's limit for AI requests.",
+  app: "The app has reached its free AI limit for today.",
+};
 
-export async function POST(req: Request) {
-  try {
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    rateLimit(`extract:ip:${ip}`, 60);
-    const { userId } = await requireUser(req, "admin");
-    rateLimit(`extract:user:${userId}`);
-    if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES) throw new HttpError(413, "These notes are too long");
-    const { notes, meeting_date } = await readBody(req, ExtractRequestSchema);
-    return Response.json(await extractTasks(notes, meeting_date));
-  } catch (e) {
-    return errorResponse(e);
-  }
-}
+export const POST = forAdmins(async ({ req, db, workspace }) => {
+  const { notes, meeting_date, day_first } = await readBody(req, ExtractRequestSchema, MAX_BYTES);
+  const limit = String(await run(db.rpc("use_ai", { p_workspace: workspace, p_kind: "text", p_ip_hash: addressHash(req) })));
+  if (limit === "minute") throw new HttpError(429, "Too many requests. Wait a minute and try again.");
+  return extractFromNotes(notes, meeting_date, day_first, LIMIT[limit]);
+});

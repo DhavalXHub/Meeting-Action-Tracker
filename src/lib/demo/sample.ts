@@ -8,7 +8,7 @@ The design team should review the UI next week.
 We discussed the upcoming product launch.
 Action: Alex to update the API docs by tomorrow (urgent).`;
 
-const common = { description: "", deadline: null, status: "pending", flags: [] } as const;
+const common = { description: "", deadline: null, flags: [] } as const;
 
 /**
  * What Gemini (gemini-3.5-flash-lite) returned for SAMPLE_NOTES on 24 December 2026, unedited apart

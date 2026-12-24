@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 
 const FOLDER = join(process.cwd(), "supabase", "migrations");
-export const migrations = readdirSync(FOLDER).sort().map((f) => readFileSync(join(FOLDER, f), "utf8"));
+export const migrations = readdirSync(FOLDER).sort().map((name) => ({ name, sql: readFileSync(join(FOLDER, name), "utf8").replace("create extension if not exists pgcrypto;", "") }));
 
 const SHIM = `
   create role anon nologin; create role authenticated nologin;
@@ -19,10 +19,11 @@ const SHIM = `
   alter default privileges in schema public grant execute on functions to anon, authenticated;
 `;
 
-export async function createDatabase() {
+/** Stops before the first migration whose name starts with `before`, to test a migration on existing data. */
+export async function createDatabase(before = "9") {
   const db = new PGlite();
   await db.exec(SHIM);
-  for (const sql of migrations) await db.exec(sql.replace("create extension if not exists pgcrypto;", ""));
+  for (const { sql } of migrations.filter((m) => m.name < before)) await db.exec(sql);
   const rows = async (sql: string, params: unknown[] = []) => (await db.query<Record<string, unknown>>(sql, params)).rows;
   /** Runs fn as a signed-in user, or as an anonymous visitor when uid is null. */
   const as = async <T>(uid: string | null, fn: () => Promise<T>): Promise<T> => {

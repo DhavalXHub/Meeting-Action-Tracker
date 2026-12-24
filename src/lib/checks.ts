@@ -1,6 +1,6 @@
 import { findDeadline } from "./dates";
 import { splitSentences } from "./heuristic";
-import type { ExtractedTask, ReviewFlag, Task } from "./types";
+import type { ExtractedItem, ExtractedTask, ReviewFlag, Task } from "./types";
 
 /** Lower-cases and reduces punctuation and spacing to single spaces, padded so whole words can be searched. */
 export const normalise = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim()} `;
@@ -8,17 +8,17 @@ export const normalise = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{M
 const compatible = (a: string, b: string) => a === b || !a.trim() || !b.trim();
 
 /** The date is worked out in code. The AI's own date is kept only when code cannot read the phrase. */
-function resolveDeadline(t: ExtractedTask, sentences: string[], meetingDate: string): { deadline: string | null; flags: ReviewFlag[] } {
+function resolveDeadline(t: ExtractedTask, sentences: string[], meetingDate: string, dayFirst: boolean): { deadline: string | null; flags: ReviewFlag[] } {
   const source = normalise(t.source_context);
   const phrase = t.deadline_text ?? (t.deadline && source.trim() ? (sentences.find((s) => normalise(s).includes(source)) ?? null) : null);
-  const read = phrase ? findDeadline(phrase, meetingDate) : null;
+  const read = phrase ? findDeadline(phrase, meetingDate, dayFirst) : null;
   const deadline = read ? read.date : t.deadline;
   if (!deadline) return { deadline, flags: [t.deadline_text ? "ambiguous_deadline" : "missing_deadline"] };
   return { deadline, flags: t.deadline && read?.date !== t.deadline ? ["check_deadline"] : [] };
 }
 
 /** Checks everything the extractor claims against the notes themselves. */
-export function postProcess(tasks: ExtractedTask[], notes: string, meetingDate: string): ExtractedTask[] {
+export function postProcess(tasks: ExtractedTask[], notes: string, meetingDate: string, dayFirst = true): ExtractedTask[] {
   const allNotes = normalise(notes);
   const sentences = splitSentences(notes);
   const inNotes = (s: string | null) => !!s && normalise(s).trim() !== "" && allNotes.includes(normalise(s));
@@ -31,12 +31,25 @@ export function postProcess(tasks: ExtractedTask[], notes: string, meetingDate: 
     if (!key.title.trim()) continue;
     if (seen.some((s) => s.title === key.title && compatible(s.owner, key.owner) && compatible(s.source, key.source))) continue;
     seen.push(key);
-    const { deadline, flags } = resolveDeadline(t, sentences, meetingDate);
+    const { deadline, flags } = resolveDeadline(t, sentences, meetingDate, dayFirst);
     if (!owner) flags.unshift("missing_owner");
     if (!inNotes(t.source_context)) flags.push("source_not_found");
-    result.push({ ...t, owner_name: owner, owner_group: inNotes(t.owner_group) ? t.owner_group : null, deadline, status: "pending", flags });
+    result.push({ ...t, owner_name: owner, owner_group: inNotes(t.owner_group) ? t.owner_group : null, deadline, flags });
   }
   return result;
+}
+
+/** Marks each decision and question as found in the notes or not, and drops repeats. */
+export function postProcessItems(items: ExtractedItem[], notes: string): ExtractedItem[] {
+  const allNotes = normalise(notes);
+  const seen = new Set<string>();
+  return items.flatMap((item) => {
+    const key = `${item.kind}${normalise(item.body)}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const source = normalise(item.source_context);
+    return [{ ...item, in_notes: source.trim() !== "" && allNotes.includes(source) }];
+  });
 }
 
 /** Sentences the rule-based parser reads as tasks but the AI result does not cover. */
