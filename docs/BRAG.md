@@ -6,7 +6,7 @@ Only numbers that were measured. The work was done with an AI assistant, so say 
 
 - Built a meeting-to-tasks web app with Next.js, TypeScript and Postgres, using AI-assisted development. Every AI suggestion shows its source sentence and waits for a person's approval.
 - Measured the AI on 72 labelled sets of notes: 100% precision and 98.7% recall on 77 tasks, with 25 hidden-instruction attacks and a rule-based fallback when no AI answers.
-- Kept teams apart with Postgres Row Level Security, covered by 147 automated tests and 112 browser tests in three browsers, with accessibility checks on every page.
+- Kept teams apart with Postgres Row Level Security, covered by 147 automated tests and 113 browser tests in three browsers, with accessibility checks on every page.
 
 ## LinkedIn
 

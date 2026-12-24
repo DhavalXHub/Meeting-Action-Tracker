@@ -70,4 +70,12 @@ Nothing new was found.
 | 30 malformed or forbidden requests, and three saves at once | Refused or handled; saved once |
 | Database permissions | A visitor can run four functions, as intended |
 
-Round 5 is the only round without a finding so far. The plan asks for two in a row, so one more follows after the release, on the public address.
+## Round 6: reading the last changes, speed, and the experiments in the interview notes
+
+| Severity | Problem | Result |
+|---|---|---|
+| Low | A reply that broke off halfway was taken for "nothing there" | Fixed, browser test |
+
+With 5,000 tasks on a computer slowed down four times, every page opened in under a second. All tests passed again: 147 unit and database tests, 113 each in Chromium and Firefox, 111 in WebKit with the two recording tests skipped.
+
+Rounds 5 and 6 found nothing critical, high or medium, so the search ends here. What only the public address can show is checked after the release.

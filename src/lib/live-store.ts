@@ -43,7 +43,11 @@ async function api<T>(method: string, path: string, { body, workspace, open }: O
     throw new ApiError(0, "Could not reach the server. Check your connection and try again.");
   });
   if (res.status === 204) return undefined as T;
-  const reply = await res.json().catch(() => null);
+  const reply = await res.json().catch(() => {
+    // Half an answer must not pass for "nothing there".
+    if (res.ok) throw new ApiError(0, "The answer did not arrive in full. Try again.");
+    return null;
+  });
   if (!res.ok) throw new ApiError(res.status, reply?.error ?? `The request failed (${res.status}). Try again.`);
   return reply as T;
 }

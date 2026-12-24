@@ -246,4 +246,9 @@ test.describe("when the server fails", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("heading", { name: "Welcome, Asha Mehta" })).toBeVisible();
   });
+  test("an answer that arrives cut off counts as a failure, not as an empty account", async ({ page }) => {
+    await page.route("**/api/account", (r) => r.fulfill({ contentType: "application/json", body: '{"id":"' }));
+    await signUp(page, "Asha Mehta");
+    await expect(page.getByText("The answer did not arrive in full. Try again.")).toBeVisible();
+  });
 });
