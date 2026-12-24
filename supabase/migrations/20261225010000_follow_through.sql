@@ -416,7 +416,8 @@ declare
 begin
   if private.role_in(p_workspace) is null then raise exception 'Not allowed' using errcode = '42501'; end if;
   select to_tsquery('simple', string_agg(quote_literal(w) || ':*', ' & ')) into v_query
-    from regexp_split_to_table(left(p_query, 200), '\s+') w where to_tsvector('simple', w) <> ''::tsvector;
+    -- quote_literal writes a backslash in a form that to_tsquery cannot read.
+    from regexp_split_to_table(translate(left(p_query, 200), chr(92), ' '), '\s+') w where to_tsvector('simple', w) <> ''::tsvector;
   if v_query is null then return; end if;
   return query (
     select 'task', t.id, t.meeting_id, t.title, ts_headline('simple', concat_ws(' ', t.description, t.source_context), v_query, v_marks), coalesce(t.deadline, t.created_at::date)

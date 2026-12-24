@@ -181,7 +181,7 @@ function MeetingForm() {
           )}
         </div>
         <p className="text-xs text-muted">
-          Text, Word, PDF, and .vtt or .srt transcripts, up to 5 MB. {store.mode === "live" && "Google Gemini reads the text on its free tier, so leave out anything confidential. "}
+          Text, Word, PDF, and .vtt or .srt transcripts, up to 5 MB. {store.mode === "live" && `Google Gemini${audio ? ", or Groq when Gemini is busy," : ""} reads the text on a free tier, so leave out anything confidential. `}
           <Link href="/privacy" className="underline underline-offset-4">
             How your data is used
           </Link>

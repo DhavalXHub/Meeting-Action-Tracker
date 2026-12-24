@@ -52,3 +52,6 @@ supabase_gemini.env.txt
 # browser tests
 /test-results/
 /playwright-report/
+
+# database backups hold personal data
+/backups/

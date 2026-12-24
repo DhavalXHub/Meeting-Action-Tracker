@@ -253,6 +253,21 @@ test("bad input is refused with a plain message", async () => {
   assert.equal((await call("admin", "POST", "extract", { notes: "x", meeting_date: "2026-12-16" }, { "content-length": "9000000" })).status, 413);
 });
 
+test("characters the database cannot store are dropped, and whole emoji are kept", async () => {
+  const saved = await call("owner", "POST", "tasks", { title: "Send\u0000 the \ud83d plan 🎉" });
+  assert.equal(saved.status, 201, saved.text);
+  const tasks = JSON.parse((await call("owner", "GET", "tasks")).text) as { title: string }[];
+  assert.ok(tasks.some((t) => t.title === "Send the  plan 🎉"));
+});
+
+test("search accepts any characters", async () => {
+  for (const query of ["C:\\reports\\budget", "it's", "a & | ! ( ) : * <->", "'", "\\", "%_", "{{x}}", "\"quoted\"", "E'x':*"]) {
+    const reply = await call("owner", "POST", "search", { query });
+    assert.equal(reply.status, 200, `${query}: ${reply.text}`);
+  }
+  assert.ok((JSON.parse((await call("owner", "POST", "search", { query: "send\\budget" })).text) as unknown[]).length > 0);
+});
+
 test("a database failure gives the browser a request id, not the details, and private text is never logged", async () => {
   await backend.db.exec("alter table public.meeting_items rename to renamed_items");
   const { status, text, body } = await call("admin", "GET", "data");

@@ -19,7 +19,11 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Replies hold private data, so no browser or proxy may keep a copy.
+      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }, { key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" }] },
+    ];
   },
 };
 

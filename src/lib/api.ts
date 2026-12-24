@@ -17,11 +17,27 @@ function parseId(value: string | null | undefined): string {
   return id.data;
 }
 
+// Text copied from PDFs can hold characters the database cannot store: NUL, and halves of an emoji.
+const UNSTORABLE = /\0|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text, (_key, value) => (typeof value === "string" ? value.replace(UNSTORABLE, "") : value));
+  } catch {
+    return null;
+  }
+}
+
 /** Reads and checks a JSON body, or throws a 400 with the first problem. */
 export async function readBody<T extends z.ZodType>(req: Request, schema: T, maxBytes = 1_000_000): Promise<z.output<T>> {
   if (Number(req.headers.get("content-length") ?? 0) > maxBytes) throw new HttpError(413, "This is too long to send");
-  const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "The request is not valid");
+  const text = await req.text();
+  if (Buffer.byteLength(text) > maxBytes) throw new HttpError(413, "This is too long to send");
+  const parsed = schema.safeParse(parseJson(text));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const tooLong = issue?.code === "too_big" && issue.origin === "string" && issue.message.startsWith("Too big");
+    throw new HttpError(400, tooLong ? `This is too long (${issue.maximum} characters at most)` : (issue?.message ?? "The request is not valid"));
+  }
   return parsed.data;
 }
 
