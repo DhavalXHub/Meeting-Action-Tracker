@@ -11,8 +11,8 @@ async function check(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
 
-for (const [size, viewport] of Object.entries({ phone: { width: 375, height: 800 }, desktop: { width: 1280, height: 800 } }))
-  for (const colorScheme of ["light", "dark"] as const)
+for (const [size, viewport] of Object.entries({ phone: { width: 375, height: 800 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1280, height: 800 } }))
+  for (const colorScheme of size === "tablet" ? (["light"] as const) : (["light", "dark"] as const))
     test.describe(`${size}, ${colorScheme}`, () => {
       test.use({ viewport, colorScheme });
       for (const path of PAGES)

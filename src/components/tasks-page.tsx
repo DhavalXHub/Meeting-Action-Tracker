@@ -145,9 +145,9 @@ export function TasksPage() {
         <Board tasks={rows} limit={limit} onOpen={setEditing} />
       ) : (
         <>
-          <div className="flex items-center gap-x-3 border-b border-ink/70 pr-1 text-xs text-muted md:grid md:grid-cols-[auto_1fr_10rem_12rem_8.5rem]">
+          <div className="flex items-center gap-x-3 border-b border-ink/70 pr-1 text-xs text-muted lg:grid lg:grid-cols-[auto_1fr_10rem_12rem_8.5rem]">
             <label className="flex h-11 items-center gap-2 md:h-8">
-              <span className="flex w-11 justify-center md:w-8">
+              <span className="flex w-11 justify-center lg:w-8">
                 <input
                   type="checkbox"
                   className="size-4 accent-ink"
@@ -156,48 +156,48 @@ export function TasksPage() {
                   onChange={(e) => setSelected(new Set(e.target.checked ? rows.slice(0, limit).map((t) => t.id) : []))}
                 />
               </span>
-              <span className="md:hidden">Select all shown</span>
+              <span className="lg:hidden">Select all shown</span>
             </label>
             {["Task", "Owner", "Deadline", "Status"].map((name) => (
-              <span key={name} className="hidden md:block">
+              <span key={name} className="hidden lg:block">
                 {name}
               </span>
             ))}
           </div>
-        <ul className="divide-y divide-line border-b border-line">
-          {rows.slice(0, limit).map((t) => (
-            <li key={t.id} className={cx("grid grid-cols-[auto_1fr_8.5rem] items-center pr-1 gap-x-3 gap-y-1 py-2 md:grid-cols-[auto_1fr_10rem_12rem_8.5rem]", selected.has(t.id) && "bg-marker-soft")}>
-              <label className="row-span-2 flex size-11 items-center justify-center self-start md:row-span-1 md:size-8 md:self-center">
-                <input
-                  type="checkbox"
-                  aria-label={`Select ${t.title}`}
-                  className="size-4 accent-ink"
-                  checked={selected.has(t.id)}
-                  onChange={(e) => {
-                    const next = new Set(selected);
-                    if (e.target.checked) next.add(t.id);
-                    else next.delete(t.id);
-                    setSelected(next);
-                  }}
-                />
-              </label>
-              <button className="col-span-2 min-w-0 py-1 text-left md:col-span-1" onClick={() => setEditing(t)}>
-                <span className={cx("block font-medium", t.status === "completed" && "text-muted line-through")}>{t.title}</span>
-                <span className="block text-muted">
-                  <span className="flex flex-wrap gap-x-3">
-                    {meetingOf(t) && <span>{meetingOf(t)}</span>}
-                    <TaskNotes task={t} statusShown />
+          <ul className="divide-y divide-line border-b border-line">
+            {rows.slice(0, limit).map((t) => (
+              <li key={t.id} className={cx("grid grid-cols-[auto_1fr_8.5rem] items-center pr-1 gap-x-3 gap-y-1 py-2 lg:grid-cols-[auto_1fr_10rem_12rem_8.5rem]", selected.has(t.id) && "bg-marker-soft")}>
+                <label className="row-span-2 flex size-11 items-center justify-center self-start lg:row-span-1 lg:size-8 lg:self-center">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${t.title}`}
+                    className="size-4 accent-ink"
+                    checked={selected.has(t.id)}
+                    onChange={(e) => {
+                      const next = new Set(selected);
+                      if (e.target.checked) next.add(t.id);
+                      else next.delete(t.id);
+                      setSelected(next);
+                    }}
+                  />
+                </label>
+                <button className="col-span-2 min-w-0 py-1 text-left lg:col-span-1" onClick={() => setEditing(t)}>
+                  <span className={cx("block font-medium", t.status === "completed" && "text-muted line-through")}>{t.title}</span>
+                  <span className="block text-muted">
+                    <span className="flex flex-wrap gap-x-3">
+                      {meetingOf(t) && <span>{meetingOf(t)}</span>}
+                      <TaskNotes task={t} statusShown />
+                    </span>
                   </span>
-                </span>
-              </button>
-              <div className="min-w-0 md:contents">
-                <span className={cx("block", !t.owner_id && "font-medium")}>{ownerOf(t)}</span>
-                <DueDate task={t} />
-              </div>
-              <StatusSelect task={t} />
-            </li>
-          ))}
-        </ul>
+                </button>
+                <div className="min-w-0 lg:contents">
+                  <span className={cx("block", !t.owner_id && "font-medium")}>{ownerOf(t)}</span>
+                  <DueDate task={t} />
+                </div>
+                <StatusSelect task={t} />
+              </li>
+            ))}
+          </ul>
         </>
       )}
       {rows.length > limit && (
@@ -235,7 +235,7 @@ function Board({ tasks, limit, onOpen }: { tasks: Task[]; limit: number; onOpen:
   const { ownerOf, setStatus } = useApp();
   const [over, setOver] = useState<Status | null>(null);
   return (
-    <div className="grid gap-6 md:grid-cols-4 md:gap-3">
+    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-3">
       {STATUSES.map((status) => {
         const list = tasks.filter((t) => t.status === status);
         return (
@@ -253,7 +253,7 @@ function Board({ tasks, limit, onOpen }: { tasks: Task[]; limit: number; onOpen:
               const task = tasks.find((t) => t.id === e.dataTransfer.getData("text/plain"));
               if (task && task.status !== status) void setStatus(task, status);
             }}
-            className={cx("rounded-md md:min-h-60", over === status && "bg-line/60")}
+            className={cx("rounded-md lg:min-h-60", over === status && "bg-line/60")}
           >
             <SectionTitle count={list.length}>{STATUS_LABEL[status]}</SectionTitle>
             <ul className="space-y-2 pt-2">

@@ -267,8 +267,8 @@ function DraftTask({ draft, meetingDate, active, picked, onPick, onFocus, onChan
         </Button>
       </div>
       {d.source_context && <p className={cx("mt-2 font-serif text-base", !d.unconfirmed && "lg:hidden")}>“{d.source_context}”</p>}
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_10rem_7rem]">
-        <Field label="Owner" className="col-span-2 sm:col-span-1">
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_10rem_7rem] lg:grid-cols-2 xl:grid-cols-[1fr_10rem_7rem]">
+        <Field label="Owner" className="col-span-2 sm:col-span-1 lg:col-span-2 xl:col-span-1">
           <select value={d.owner_id ?? ""} onChange={(e) => onChange({ owner_id: e.target.value || null })} className={cx(fieldCls, "w-full", !d.owner_id && !updating && open)}>
             <OwnerOptions profiles={profiles} unassigned={updating ? `Keep ${ownerOf(updating)}` : "Unassigned"} />
           </select>
