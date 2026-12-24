@@ -8,7 +8,7 @@ const MODAL = /\b(will|shall|should|must|needs? to|has to|have to|is going to|ar
 const NON_ACTION = /^(we )?(discussed|talked|reviewed|noted|agreed that|decided|the team discussed|there was)\b/i;
 const REFUSAL = /\b(?:won['’]t|shouldn['’]t|mustn['’]t|can['’]t|cannot|(?:will|shall|should|must|need|does|do|is|are)\s+(?:not|never))\b/i;
 /** What follows "will" in a prediction: "sales will grow" is not something anyone was asked to do. */
-const FORECAST = /^(?:grow|increase|decrease|rise|fall|drop|happen|remain|stay|become|cost|expire|be (?:available|ready|closed|open|higher|lower|difficult|easy|better|worse))\b/i;
+const FORECAST = /^(?:grow|increase|decrease|rise|fall|drop|happen|remain|stay|become|cost|expire|probably|likely|(?:\w+\s+){1,2}(?:automatically|by itself)|be (?:on (?:leave|holiday|vacation)|away|out|absent|travelling|traveling|late|there|held|on \d|at|available|ready|closed|open|higher|lower|difficult|easy|better|worse))\b/i;
 const NON_PERSON = new Set(["we", "i", "it", "they", "he", "she", "this", "that", "these", "those", "there", "everyone", "someone", "nobody", "somebody", "anyone", "all", "the", "you", "who", "what", "which"]);
 /** Departments and things that sit where a name would. */
 const GROUP = /^(?:the\s+)?((?:[\w-]+\s+){0,2}(?:team|group|department|committee)|marketing|sales|finance|engineering|design|operations|management|support|legal|hr|qa)$/i;
@@ -16,6 +16,36 @@ const THING = /^(?:the|a|an|our|their|his|her|my)\s|^(?:costs?|prices?|revenue|u
 const NAME = String.raw`[\p{L}][\p{L}'’.-]*(?:\s+[\p{Lu}][\p{L}'’.-]*)?`;
 const PEOPLE = new RegExp(String.raw`^${NAME}(?:(?:\s*,\s*|\s+and\s+|\s*&\s*)${NAME})*$`, "u");
 const REPORTED = /^(.+?)\s+(?:said|says|mentioned|promised|agreed|confirmed)(?:\s+that)?(?:\s+(?:he|she|they|i))?$/i;
+
+const SPEAKER = /^(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*)?([\p{Lu}][\p{L}'’.-]*(?:\s+[\p{Lu}][\p{L}'’.-]*)?):\s+/u;
+const SELF = /^(?:(?:ok(?:ay)?|sure|yes|fine|great|perfect|thanks|maybe)[,.]?\s+)?(?:(?:and|so)\s+)?(?:i(?:['’]ll| will| can| shall|['’]m going to| am going to| need to| have to)|let me)\s+(?:also\s+)?/i;
+const REQUEST = /^([\p{Lu}][\p{L}'’-]*),\s+(?:please|(?:can|could|will|would) you)\s+(?:please\s+)?([^?.]+)/u;
+
+type Line = { raw: string; sentence: string; explicit: boolean };
+
+/** Rewrites what people say about themselves, or ask of each other, as "Name will ..." so one set of rules reads both. */
+function readLines(notes: string): Line[] {
+  const lines: Line[] = [];
+  for (const row of notes.split(/\r?\n/)) {
+    if (/^\s*[-*•]?\s*\[x\]/i.test(row)) continue;
+    const box = /^\s*[-*•]?\s*\[ \]\s*/;
+    const checkbox = box.test(row);
+    let speaker: string | null = null;
+    for (const raw of splitSentences(row.replace(box, ""))) {
+      const named = raw.match(SPEAKER);
+      if (named && !/^(?:action|todo|decision|note|ai)\b/i.test(named[1])) speaker = named[1];
+      const said = named && speaker === named[1] ? raw.slice(named[0].length) : raw;
+      const asked = said.match(REQUEST);
+      let sentence = raw;
+      if (asked) sentence = `${asked[1]} will ${asked[2]}`;
+      else if (speaker && SELF.test(said)) sentence = `${speaker} will ${said.replace(SELF, "")}`;
+      else if (checkbox && speaker) sentence = `${speaker} will ${said}`;
+      else if (speaker && !checkbox) sentence = said;
+      lines.push({ raw, sentence, explicit: checkbox });
+    }
+  }
+  return lines;
+}
 
 /** A full stop after a shortened month ("Dec. 25") does not end a sentence. */
 const SENTENCE_BREAK = /\r?\n|(?<=[.!?;])(?<!\b(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.)\s+/i;
@@ -38,9 +68,11 @@ function readPeople(subject: string): string | null {
 
 export function heuristicExtract(notes: string, meetingDate: string): ExtractedTask[] {
   const out: ExtractedTask[] = [];
-  for (const raw of splitSentences(notes)) {
-    const sentence = raw.replace(/^(action( item)?|todo|ai)\s*[:\-]\s*/i, "");
-    const explicitAction = sentence !== raw;
+  for (const line of readLines(notes)) {
+    const { raw } = line;
+    const sentence = line.sentence.replace(/^(action( item)?|todo|ai)\s*[:\-]\s*/i, "");
+    const explicitAction = line.explicit || sentence !== line.sentence;
+    if (sentence.endsWith("?")) continue;
     if (NON_ACTION.test(sentence) && !explicitAction) continue;
     if (REFUSAL.test(sentence)) continue;
 

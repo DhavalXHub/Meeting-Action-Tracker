@@ -25,6 +25,11 @@ const cases: [string, string | null | undefined][] = [
   ["by 2026-02-31", null],
   ["by Feb 30", null],
   ["by the end of the month", null],
+  ["by tmrw", "2026-12-17"],
+  ["by Fri", "2026-12-18"],
+  ["before Weds", undefined],
+  ["next Thu", "2026-12-24"],
+  ["we sat in the sun", undefined],
   ["we decided 5 things", undefined],
   ["fix the login page", undefined],
 ];
@@ -36,6 +41,7 @@ for (const [text, expected] of cases) {
 test("the matched phrase keeps the wording of the notes", () => {
   assert.equal(findDeadline("Send it by the end of the week", MEETING)?.phrase, "end of the week");
   assert.equal(findDeadline("Send it by Friday", MEETING)?.phrase, "by Friday");
+  assert.equal(findDeadline("Send it by fri", MEETING)?.phrase, "by fri");
 });
 
 test("dates that do not exist are rejected by the API schema", () => {

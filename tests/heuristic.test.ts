@@ -49,3 +49,19 @@ test("the deadline is removed from the title, even at the end of a sentence", ()
     assert.deepEqual([t.title, t.deadline], ["Write the checklist", "2026-12-25"], when);
   }
 });
+
+test("in a transcript, the speaker or the person asked is the owner", () => {
+  const owners = (notes: string) => run(notes).map((t) => [t.owner_name, t.title, t.deadline]);
+  assert.deepEqual(owners("Rahul: Okay, I'll fix the header by Friday. I can also check the footer."), [["Rahul", "Fix the header", "2026-12-18"], ["Rahul", "Check the footer", null]]);
+  assert.deepEqual(owners("[00:01:15] Sana: Karan, can you send me the photos by Monday?"), [["Karan", "Send me the photos", "2026-12-21"]]);
+  assert.deepEqual(owners("Tara: Who will call the bank?"), []);
+});
+
+test("open checkboxes are tasks and ticked ones are not", () => {
+  const tasks = run("- [ ] Nikhil: clean up old branches\n- [x] Tara: renew the domain");
+  assert.deepEqual(tasks.map((t) => [t.owner_name, t.title, t.source_context]), [["Nikhil", "Clean up old branches", "Nikhil: clean up old branches"]]);
+});
+
+test("absences and things that happen on their own are not tasks", () => {
+  for (const s of ["Sana will be on leave from Monday.", "The server will restart automatically.", "Prices will probably go up.", "The meeting will be on 5 January at 10 am."]) assert.deepEqual(run(s), [], s);
+});
