@@ -71,3 +71,9 @@ test("input validation", () => {
   assert.equal(TaskPatchSchema.safeParse({ role: "admin" }).success, false); // unknown keys rejected
   assert.equal(TaskPatchSchema.safeParse({ status: "done" }).success, false);
 });
+
+test("too much text from the model is cut, and the rest of its answer is kept", () => {
+  const long = "word ".repeat(1_000);
+  const { tasks, decisions, summary } = LlmResponseSchema.parse({ tasks: Array(60).fill({ title: long, description: long, owner_name: "Rahul" }), decisions: [{ text: long, source_context: long }], summary: long });
+  assert.deepEqual([tasks.length, tasks[0].title.length, tasks[0].owner_name, decisions[0].text.length, decisions[0].source_context.length, summary.length], [50, 300, "Rahul", 500, 1_000, 2_000]);
+});

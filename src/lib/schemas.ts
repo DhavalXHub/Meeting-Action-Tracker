@@ -9,13 +9,17 @@ const isoDate = z
   .refine(isRealDate, "Invalid date");
 const uuid = z.string().uuid();
 
-const optionalText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
-const sourceText = z.string().trim().max(LIMITS.source).nullish().transform((v) => v ?? "");
+// A model that writes too much must not cost the person the rest of its answer, so its text is cut instead of refused.
+const cut = (max: number) => z.string().trim().min(1).transform((v) => v.slice(0, max));
+const optionalText = (max: number) => z.string().trim().nullish().transform((v) => v?.slice(0, max) || null);
+const textOrEmpty = (max: number) => z.string().trim().nullish().transform((v) => v?.slice(0, max) ?? "");
+const sourceText = textOrEmpty(LIMITS.source);
+const atMost = <T extends z.ZodType>(item: T, max: number) => z.array(item).transform((list) => list.slice(0, max));
 
 /** Shape the LLM must return (validated server-side before anything is shown). */
 export const LlmTaskSchema = z.object({
-  title: z.string().trim().min(1).max(LIMITS.title),
-  description: z.string().trim().max(LIMITS.description).nullish().transform((v) => v ?? ""),
+  title: cut(LIMITS.title),
+  description: textOrEmpty(LIMITS.description),
   owner_name: optionalText(120),
   owner_group: optionalText(120),
   deadline: isoDate.nullish().catch(null).transform((v) => v ?? null),
@@ -23,12 +27,12 @@ export const LlmTaskSchema = z.object({
   priority: z.enum(PRIORITIES).catch("medium"),
   source_context: sourceText,
 });
-const LlmItemSchema = z.object({ text: z.string().trim().min(1).max(LIMITS.item), source_context: sourceText });
+const LlmItemSchema = z.object({ text: cut(LIMITS.item), source_context: sourceText });
 export const LlmResponseSchema = z.object({
-  tasks: z.array(LlmTaskSchema).max(LIMITS.maxTasks),
-  decisions: z.array(LlmItemSchema).max(LIMITS.maxTasks).default([]),
-  questions: z.array(LlmItemSchema).max(LIMITS.maxTasks).default([]),
-  summary: z.string().trim().max(LIMITS.summary).nullish().transform((v) => v ?? ""),
+  tasks: atMost(LlmTaskSchema, LIMITS.maxTasks),
+  decisions: atMost(LlmItemSchema, LIMITS.maxTasks).default([]),
+  questions: atMost(LlmItemSchema, LIMITS.maxTasks).default([]),
+  summary: textOrEmpty(LIMITS.summary),
 });
 
 export const ExtractRequestSchema = z.object({

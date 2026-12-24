@@ -4,87 +4,113 @@ Turn meeting notes into owned tasks, check each one beside the sentence it came 
 
 **[Open the app](https://meeting-action-tracker-zeta.vercel.app)** or **[try the demo](https://meeting-action-tracker-zeta.vercel.app/demo)** with sample data and no account.
 
+![Notes are pasted, tasks are found and corrected beside the notes, approved, and collected in the next agenda](docs/images/notes-to-tasks.gif)
+
+## The problem
+
+Meetings end with promises, and the promises stay in the notes. Tools that let an AI write the task list have a second problem: nobody can tell whether a task was really said. Here every suggestion shows its sentence, code checks what the AI claims, and nothing is saved until a person approves it.
+
+```mermaid
+flowchart LR
+  A[Notes, file or recording] --> B[AI suggests] --> C[Code checks dates, names and sentences] --> D[A person approves] --> E[Tasks, reminders, comments] --> F[Next agenda] --> A
 ```
-Notes or transcript → AI finds tasks → code checks them → a person approves → follow-up → next agenda
+
+## What it does
+
+- **Add notes:** paste them, open a text, Word, PDF, `.vtt` or `.srt` file, or record up to 30 minutes. Files are read in the browser. Unfinished work can be continued on another device.
+- **Review:** notes and tasks side by side. Missing owners, unclear dates, repeated work and sentences that are not in the notes are pointed out. Merge, split, undo and keyboard shortcuts are there.
+- **Decisions, questions and a summary** are found too, and checked the same way.
+- **Follow through:** accept a task, ask for a new date, say it is not yours, or say what blocks it. Comments, history and reminders are kept with each task.
+- **Next agenda:** what is overdue, blocked, unclear and finished, for one meeting series or one person.
+- **Workspaces:** teams are fully separate. Owners and admins manage; members see their own tasks and the meetings they were in. Invitations are links.
+- **Share and take out:** a recap link that can be stopped, a calendar address, CSV, and a full copy of the data.
+- **Search, filters and a board,** in light and dark, on phone, tablet and desktop.
+
+![The overview page](docs/images/overview.png)
+
+## How well it reads notes
+
+`npm run eval` repeats this on 72 sets of invented notes with 77 tasks. An AI assistant wrote the labels and no person has checked them yet, so treat the numbers as a guide.
+
+| | Gemini | Simple rules, used when no AI answers |
+|---|---|---|
+| Found tasks that are real | 100% (76/76) | 94.6% (53/56) |
+| Real tasks that are found | 98.7% (76/77) | 68.8% (53/77) |
+| Deadline right | 97.4% (74/76) | 98.1% (52/53) |
+| Hidden instructions that changed the result | 3 of 25 | 7 of 25 |
+
+Failures, decisions, questions and timing are in [docs/EVALUATION.md](docs/EVALUATION.md).
+
+## How it is built
+
+| Part | Choice | Why |
+|---|---|---|
+| Screens | Next.js 16, React 19, TypeScript, Tailwind CSS 4 | One project for pages and API |
+| Data and sign-in | Supabase: Postgres, Auth | The database itself decides who sees which row |
+| AI | Google Gemini, then Groq, then simple rules | Free tiers run out, and notes should still be read |
+| Reminders | A job inside Postgres | No extra server and no secret key |
+| Hosting | Vercel | Deploys when `main` changes |
+
+Diagrams, the table of who sees what and a list of files are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Reasons are in [docs/DECISIONS.md](docs/DECISIONS.md). [docs/LEARN.md](docs/LEARN.md) explains the same in simple words.
+
+```
+src/app          addresses of the pages, and the API in src/app/api
+src/components   the screens, shared by the live app and the demo
+src/lib          reading notes, checks, dates, exports, data access
+supabase         database structure and access rules
+tests, e2e, eval tests, browser tests, and the scoring of the AI
+scripts          backup, rehearsal and migration of the live database
 ```
 
-## Features
+## Security
 
-- **New meeting:** paste notes or open a text, Word, PDF, `.vtt` or `.srt` file. Files are read in the browser. Unfinished work survives a refresh.
-- **Extraction:** Gemini suggests tasks; code works out the dates and checks every owner and source sentence against the notes. If the AI fails, simple rules take over and the page says so.
-- **Review:** notes and tasks side by side, with each source sentence marked. Missing owners, unclear dates, likely duplicates and skipped sentences are pointed out. Nothing is saved until an admin approves it.
-- **Meetings:** edit, delete, and copy a recap that leaves out the notes.
-- **Tasks:** search, filters kept in the address, sorting, changes to many tasks at once, CSV download.
-- **My work:** tasks by due date, one tap to complete with undo, and a calendar file of deadlines.
-- **Next agenda:** what is overdue, unclear, in hand and finished, for one meeting series or one person.
-- **People and settings:** roles, password reset, sign out everywhere, and a full copy of the data.
+- Every request is checked twice: by the API and by rules in the database. The app uses no key that can bypass those rules.
+- The notes column cannot be selected by anyone. One database function returns notes after checking who asks.
+- Links keep their secret after the `#`, where server logs never see it. Only a hash is stored.
+- A strict content policy, limits counted in the database, and logs without private text.
 
-## Architecture
+What was tested, found and accepted: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) and [docs/AUDIT.md](docs/AUDIT.md). To report a problem, see [SECURITY.md](SECURITY.md).
 
-| Layer | Implementation |
-| --- | --- |
-| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Lucide icons |
-| Backend | Next.js route handlers in `src/app/api/*` |
-| AI | Google Gemini REST API (`responseMimeType: application/json`, temperature 0) with rule-based fallback (`src/lib/heuristic.ts`) |
-| Database | Supabase Postgres (`supabase/migrations/`) |
-| Auth | Supabase Auth (email + password). Supabase-issued JWTs are verified server-side with `auth.getUser()` on every API call |
-| Authorization | Role checks in route handlers **and** Postgres Row Level Security + triggers |
+## Run it
 
-### Security model
-
-- The server never trusts a client-supplied user id or role. The role is read from `profiles` after the JWT is verified.
-- API routes query Supabase with the **user's JWT** (anon key, never the service-role key), so RLS applies even to server code.
-- RLS: admins see and write everything; employees can `select` only tasks where `owner_id = auth.uid()` (and meetings containing them), and `update` only their own tasks. A trigger rejects any employee change other than `status`.
-- New sign-ups are always `employee`. Admins are bootstrapped from the `admin_emails` table, which has RLS with no policies (invisible to API clients). A trigger blocks role changes by non-admins.
-- Meeting + tasks are inserted atomically through the `create_meeting_with_tasks` RPC, which re-checks `is_admin()`.
-- Strict Zod schemas on all inputs (unknown fields rejected), size limits, a content security policy with a nonce, best-effort rate limit on extraction, security headers (`X-Frame-Options`, `nosniff`, HSTS…). AI key stays server-side.
-
-### Demo
-
-`/demo` uses the same screens with a different data source (`src/lib/demo`). Its data stays in the browser and it never calls the server or the AI. The sample notes show a saved Gemini answer, labelled as saved; other notes use the simple rules.
-
-## Setup
+Needs Node.js 22 or newer.
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in values, or leave empty and open /demo
-npm run dev                  # http://localhost:3000
-npm test                     # unit, API route and database rule tests
-npm run test:e2e             # browser and accessibility tests on a production build
-npm run build
+npm run dev        # then open http://localhost:3000/demo
 ```
 
-### Supabase
+The demo needs no settings. For the live app, copy `.env.example` to `.env.local`:
 
-1. Create a project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run every file in `supabase/migrations/`, in name order.
-3. Add your admin email: `insert into public.admin_emails values ('you@example.com');` (before you sign up and confirm your email; if you already did, also run `update public.profiles set role = 'admin' where email = 'you@example.com';`).
-4. Copy the project URL and anon key from **Project Settings → API** into the env vars.
-5. Keep "Confirm email" on under **Authentication → Providers → Email**. Admin rights depend on verified addresses.
-6. Under **Authentication → URL Configuration**, add `https://your-site/reset-password` to the redirect URLs so password reset links work.
+| Setting | Needed for |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Accounts and data |
+| `GEMINI_API_KEY`, optional `GEMINI_MODEL` | Reading notes with AI. Without it the simple rules read them |
+| `GROQ_API_KEY`, optional | Recordings, and a second AI when Gemini is busy |
+| `SUPABASE_DB_URL`, `FIRST_WORKSPACE_OWNER_EMAIL` | Only for `scripts/database.sh`, which moves an older database |
 
-### Gemini
+**Supabase:** create a project, then run every file in `supabase/migrations` in name order in the SQL editor. Under Authentication, keep "Confirm email" on, set your site address, and add `/reset-password` and `/join` on it as redirect addresses. Google sign-in appears by itself once you switch on that provider. Whoever signs up first creates a workspace and owns it.
 
-Create a key at [aistudio.google.com](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` (server-only, never `NEXT_PUBLIC_`).
-
-### Deploy to Vercel
-
-1. Import this repository at [vercel.com/new](https://vercel.com/new) (framework auto-detected).
-2. Add env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `GEMINI_API_KEY`.
-3. Deploy. Redeploy after changing `NEXT_PUBLIC_*` variables (they are inlined at build time).
+**Vercel:** import the repository, add the settings above and deploy. [docs/RUNBOOK.md](docs/RUNBOOK.md) covers moving a live database, going back, and what to check when something fails.
 
 ## Tests
 
-- `npm test`: dates, owners, source checks, malformed AI replies, file reading, exports, API permissions, and the database rules in a real Postgres engine.
-- `npm run test:e2e`: the main journeys, sign-in against a made-up account service, and every page at phone and desktop size in light and dark, checked with axe.
-- `npm run eval`: scores the extraction on labelled notes. Results and failures are in [docs/EVALUATION.md](docs/EVALUATION.md).
+| Command | What it covers |
+|---|---|
+| `npm test` | Dates, owners, checks on the AI, files, and every API route and database rule against the real migrations in a Postgres engine |
+| `npm run test:e2e` | The main journeys with several people, and every page on phone, tablet and desktop, with accessibility checks, in Chromium, Firefox and WebKit |
+| `npm run eval` | How well notes are read |
 
-## Known limitations
+## Known limits
 
 - Scanned PDFs without text cannot be read.
-- The extraction rate limit is in-memory per server instance.
-- Owners named in notes who aren't registered users stay "unassigned" until an admin assigns a real account.
+- Recordings do not say who spoke.
+- Without AI, messy or Hindi notes mostly come back empty. The page says when the simple rules were used.
+- The app sends no email. Invitations and recaps are links you send yourself, and reminders appear in the app.
+- Free AI tiers may use submitted text, so leave out anything confidential.
 
-## License
+## Next
 
-All rights reserved. To report a security problem, see [SECURITY.md](SECURITY.md).
+Check the evaluation labels by hand, measure the second AI and the recordings, and send reminders by email if a free service allows it.
+
+Built with AI assistance. All rights reserved.

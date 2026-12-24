@@ -400,5 +400,6 @@ begin
   delete from public.workspaces w where exists (select 1 from public.memberships where workspace_id = w.id and user_id = auth.uid())
     and not exists (select 1 from public.memberships where workspace_id = w.id and user_id <> auth.uid());
   delete from public.memberships where user_id = auth.uid();
+  delete from public.invitations where created_by = auth.uid() and accepted_at is null;
   delete from auth.users where id = auth.uid();
 end $$;

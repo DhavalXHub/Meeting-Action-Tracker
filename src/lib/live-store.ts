@@ -27,6 +27,8 @@ export class ApiError extends Error {
 }
 
 type Options = { body?: unknown; workspace?: string; open?: boolean };
+/** Slightly longer than the server may take, so a dead connection does not hold up saving for ever. */
+const WAIT_MS = 70_000;
 /** Calls our own API with the user's token, so the server and the database both check every request. */
 async function api<T>(method: string, path: string, { body, workspace, open }: Options = {}): Promise<T> {
   const headers: Record<string, string> = {};
@@ -37,7 +39,7 @@ async function api<T>(method: string, path: string, { body, workspace, open }: O
   }
   if (workspace) headers["x-workspace"] = workspace;
   if (!(body instanceof Blob)) headers["content-type"] = "application/json";
-  const res = await fetch(`/api/${path}`, { method, headers, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) }).catch(() => {
+  const res = await fetch(`/api/${path}`, { method, headers, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body), signal: AbortSignal.timeout(WAIT_MS) }).catch(() => {
     throw new ApiError(0, "Could not reach the server. Check your connection and try again.");
   });
   if (res.status === 204) return undefined as T;

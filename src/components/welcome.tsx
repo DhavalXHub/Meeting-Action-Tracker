@@ -95,11 +95,6 @@ export function AccountForm({ start = "in", returnTo = "" }: { start?: Mode; ret
       <h2 id="account-title" className="text-base font-semibold">
         {COPY[mode].title}
       </h2>
-      {google && mode !== "forgot" && (
-        <Button variant="secondary" className="mt-4 w-full" onClick={() => void supabase().auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + returnTo } })}>
-          Continue with Google
-        </Button>
-      )}
       <form onSubmit={submit} className="mt-4 space-y-4">
         {mode === "up" && (
           <Field label="Full name" hint="As it appears in your meeting notes">
@@ -137,6 +132,12 @@ export function AccountForm({ start = "in", returnTo = "" }: { start?: Mode; ret
           </>
         )}
       </div>
+      {/* Known only after a request, so it comes last: nothing people may be pressing moves when it appears. */}
+      {google && mode !== "forgot" && (
+        <Button variant="secondary" className="mt-4 w-full" onClick={() => void supabase().auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + returnTo } })}>
+          Continue with Google
+        </Button>
+      )}
       <p className="mt-6 text-xs text-muted">
         For people aged 18 or over.{" "}
         <Link href="/privacy" className={link}>

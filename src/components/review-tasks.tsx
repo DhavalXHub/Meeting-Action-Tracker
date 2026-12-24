@@ -1,6 +1,7 @@
 "use client";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { similarOpenTask } from "@/lib/checks";
 import type { Engine } from "@/lib/store";
 import { type ItemKind, LIMITS, type Priority, type Task } from "@/lib/types";
@@ -45,8 +46,9 @@ export function ReviewTasks({ notes, date, review, onChange }: Props) {
   const remove = (draft: Draft) => replace(drafts.filter((d) => d !== draft), `Removed: ${draft.title || "empty task"}`);
   const addTask = () => {
     const key = crypto.randomUUID();
-    onChange((r) => ({ drafts: [...r.drafts, { ...BLANK, key }] }));
-    requestAnimationFrame(() => focusTask(key, true));
+    // On screen at once, so that nothing typed right after the shortcut is lost.
+    flushSync(() => onChange((r) => ({ drafts: [...r.drafts, { ...BLANK, key }] })));
+    focusTask(key, true);
   };
   const pick = (key: string, on: boolean) => {
     const next = new Set(picked);

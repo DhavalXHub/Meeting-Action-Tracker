@@ -9,6 +9,7 @@ Done by an AI assistant on a local copy of the workspaces version. It is not an 
 | Someone reads another team's data | Database rules on every table, for every request | `tests/rls.test.ts`, and every API route called as a visitor, outsider, removed person, member, admin and owner |
 | A member reads closed notes | The notes column cannot be selected; one function checks the caller | Same tests, including through search |
 | Someone gives themselves more rights | Roles change only through a database function. A workspace always keeps an owner | Same tests |
+| Someone comes back after being removed | Removal ends open links and the invitations that person made | Same tests |
 | A link is guessed or leaks from logs | 244 random bits, stored as a hash, kept after the `#`, with an end date and a stop button | API and browser tests |
 | Notes contain instructions for the AI | Its answer is only a suggestion. Code checks names and sentences, and a person approves | 25 attacks in [EVALUATION.md](EVALUATION.md) |
 | Script injection | React escapes text; the policy allows only our own scripts, by nonce | Browser tests fail on any policy error |
@@ -27,8 +28,12 @@ Done by an AI assistant on a local copy of the workspaces version. It is not an 
 
 ## Found and fixed in this round
 
+The two high findings came from reading the code, not from a tool. Neither was ever live.
+
 | Severity | Problem |
 |---|---|
+| High | Someone who was removed could come back with an open invitation link, or with an admin invitation they had made |
+| High | An admin who became a member still saw every task they had approved |
 | Medium | No content policy on wrong addresses under `/api` |
 | Low | API replies did not say that they must not be stored |
 | Low | Body size was checked only when the request declared it |

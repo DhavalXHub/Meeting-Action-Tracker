@@ -24,3 +24,5 @@
 - **The validation library stays on the server.** Importing one shared file had put 119 KB of it on every page.
 - **Browser tests use the real database rules.** A stand-in for Supabase runs the migrations in PGlite, so the live app is tested without an account or a network.
 - **The live migration is one transaction that compares every old row** and undoes itself on any difference.
+- **A meeting keeps a fingerprint of what was approved.** Sending the same approval twice is safe; a different one under the same id is refused, so nothing is dropped in silence.
+- **Removing someone ends every link that works for anyone.** The team has to send a new link, which is a small price for a removal that holds.

@@ -448,7 +448,11 @@ test("deleting an account removes private workspaces, and leaves shared ones in 
   assert.equal(await one("select count(*)::int from public.workspaces where id = $1", [B]), 0);
   assert.equal(await one("select count(*)::int from public.meetings where workspace_id = $1", [B]), 0);
   assert.equal(await one("select count(*)::int from auth.users where id = $1", [OUTSIDER]), 0);
+  // Invitations made by someone who deletes their account end with it.
+  await as(OWNER, () => rows("select public.set_role($1, $2, 'admin')", [A, RAHUL]));
+  const theirs = await invite(RAHUL, A, "admin", "rahul.two@example.com");
   await as(RAHUL, () => rows("select public.delete_account()"));
+  assert.equal((await as(null, () => rows("select * from public.preview_invitation($1)", [theirs]))).length, 0);
   assert.equal((await rows("select owner_name from public.tasks where title = 'Send budget'"))[0].owner_name, "Rahul Sharma");
 });
 
