@@ -80,8 +80,9 @@ export function Shell({ store, base, audio, banner, account, signOut, children }
             {items
               .filter((n) => n.phone === "top")
               .map((n) => (
-                <Link key={n.path} href={href(n.path)} aria-label={n.label} aria-current={current(n.path) ? "page" : undefined} className={cx("relative flex size-11 items-center justify-center", !current(n.path) && "text-muted")}>
+                <Link key={n.path} href={href(n.path)} aria-current={current(n.path) ? "page" : undefined} className={cx("relative flex size-11 items-center justify-center", !current(n.path) && "text-muted")}>
                   <n.icon size={20} />
+                  <span className="sr-only">{n.label}</span>
                   {n.path === "/updates" && <Unread className="absolute top-0.5 right-0.5" />}
                 </Link>
               ))}

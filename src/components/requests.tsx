@@ -12,6 +12,7 @@ export function RequestList({ requests }: { requests: TaskRequest[] }) {
         const task = tasks.find((t) => t.id === r.task_id);
         if (!task) return null;
         const who = profiles.find((p) => p.id === r.requested_by)?.full_name ?? "Someone";
+        const approve = r.kind === "new_date" ? "Move the date" : "Take it back";
         const answer = (approve: boolean) => void act(() => store.answerRequest(r.id, approve), approve ? "Request approved" : "Request declined");
         return (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
@@ -26,8 +27,8 @@ export function RequestList({ requests }: { requests: TaskRequest[] }) {
               <Button variant="secondary" aria-label={`Decline: ${task.title}`} onClick={() => answer(false)}>
                 Decline
               </Button>
-              <Button aria-label={`Approve: ${task.title}`} onClick={() => answer(true)}>
-                {r.kind === "new_date" ? "Move the date" : "Take it back"}
+              <Button aria-label={`${approve}: ${task.title}`} onClick={() => answer(true)}>
+                {approve}
               </Button>
             </div>
           </li>

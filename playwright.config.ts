@@ -10,7 +10,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   use: { baseURL: url, trace: "retain-on-failure" },
-  projects: [{ name: "chromium", use: devices["Desktop Chrome"] }],
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } } }],
   webServer: [
     { command: "npx tsx e2e/supabase-server.ts", url: `${database}/auth/v1/settings`, reuseExistingServer: !process.env.CI },
     {
@@ -18,7 +18,7 @@ export default defineConfig({
       url,
       timeout: 180_000,
       reuseExistingServer: !process.env.CI,
-      env: { NEXT_PUBLIC_SUPABASE_URL: database, NEXT_PUBLIC_SUPABASE_ANON_KEY: "test", GEMINI_API_KEY: "", GROQ_API_KEY: "" },
+      env: { NEXT_PUBLIC_SUPABASE_URL: database, NEXT_PUBLIC_SUPABASE_ANON_KEY: "test", GEMINI_API_KEY: "", GROQ_API_KEY: "test", GROQ_URL: `${database}/groq` },
     },
   ],
 });

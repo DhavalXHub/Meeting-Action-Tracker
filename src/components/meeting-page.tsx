@@ -279,7 +279,7 @@ function EditMeeting({ meeting, present, taskCount, onArchive, onClose }: EditPr
                   Archive
                 </Button>
               )}
-              <Button variant="quiet" className="text-danger" onClick={() => setDeleting(true)}>
+              <Button variant="quiet-danger" onClick={() => setDeleting(true)}>
                 Delete meeting
               </Button>
             </div>

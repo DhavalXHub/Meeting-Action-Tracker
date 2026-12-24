@@ -369,7 +369,7 @@ function EditForm({ task, onClose }: { task: Task; onClose: () => void }) {
         </div>
       ) : (
         <div className="flex justify-between gap-2 border-t border-line pt-4">
-          <Button variant="quiet" className="text-danger" onClick={() => setDeleting(true)}>
+          <Button variant="quiet-danger" onClick={() => setDeleting(true)}>
             Delete task
           </Button>
           <Button type="submit">Save</Button>

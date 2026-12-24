@@ -62,7 +62,7 @@ function EditItem({ item, onClose }: { item: MeetingItem; onClose: () => void })
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="quiet" className="ml-auto text-danger" onClick={() => void act(() => store.deleteItem(item.id), `${question ? "Question" : "Decision"} deleted`)}>
+          <Button variant="quiet-danger" className="ml-auto" onClick={() => void act(() => store.deleteItem(item.id), `${question ? "Question" : "Decision"} deleted`)}>
             Delete
           </Button>
         </div>

@@ -153,7 +153,7 @@ export function ReviewTasks({ notes, date, review, onChange }: Props) {
               {possible.map((t) => (
                 <li key={t.source_context} className="flex items-center justify-between gap-4 py-2">
                   <span className="font-serif text-base">{t.source_context}</span>
-                  <Button variant="secondary" aria-label={`Add task: ${t.title}`} onClick={() => onChange((r) => ({ drafts: [...r.drafts, toDraft(t, profiles)], possible: r.possible.filter((p) => p.source_context !== t.source_context) }))}>
+                  <Button variant="secondary" aria-label={`Add: ${t.title}`} onClick={() => onChange((r) => ({ drafts: [...r.drafts, toDraft(t, profiles)], possible: r.possible.filter((p) => p.source_context !== t.source_context) }))}>
                     Add
                   </Button>
                 </li>
@@ -291,7 +291,7 @@ function DraftTask({ draft: d, meetingDate, active, picked, onPick, onFocus, onC
             Add details
           </button>
         )}
-        <button aria-label={`Split ${name}`} onClick={onSplit} className="min-h-11 text-muted underline underline-offset-4 hover:text-ink md:min-h-8">
+        <button aria-label={`Split in two: ${name}`} onClick={onSplit} className="min-h-11 text-muted underline underline-offset-4 hover:text-ink md:min-h-8">
           Split in two
         </button>
       </div>

@@ -22,11 +22,11 @@ export function DueDate({ task }: { task: Task }) {
 }
 
 /** What a list says about a task besides its owner and date. */
-export function TaskNotes({ task }: { task: Task }) {
+export function TaskNotes({ task, statusShown }: { task: Task; statusShown?: boolean }) {
   const steps = task.checklist.length;
   return (
     <>
-      {task.status === "in_progress" && <span>In progress</span>}
+      {task.status === "in_progress" && !statusShown && <span>In progress</span>}
       {task.status === "blocked" && <span className="font-medium text-ink">Blocked: {task.blocked_reason}</span>}
       {task.priority === "high" && isOpen(task) && <span className="font-medium text-ink">High priority</span>}
       {steps > 0 && isOpen(task) && (

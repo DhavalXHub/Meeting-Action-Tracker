@@ -16,7 +16,8 @@ type App = Data & {
   today: string;
   /** Turns "/tasks" into the right address for the live app or the demo. */
   href: (path: string) => string;
-  refresh: () => Promise<void>;
+  /** Loads everything again and returns it, or null when that failed. */
+  refresh: () => Promise<Data | null>;
   /** Runs a change, loads the result and says how it went. Returns whether it worked. */
   act: (run: () => Promise<unknown>, message?: string) => Promise<boolean>;
   ownerOf: (t: Task) => string;
@@ -26,7 +27,7 @@ type App = Data & {
   updateTask: (t: Task, patch: TaskPatch) => Promise<boolean>;
   setStatus: (t: Task, status: Status) => Promise<void>;
 };
-type State = { app: App | null; error: string | null; refresh: () => Promise<void>; signOut?: () => void };
+type State = { app: App | null; error: string | null; refresh: () => Promise<Data | null>; signOut?: () => void };
 
 const AppContext = createContext<State | null>(null);
 export function useApp(): App {
@@ -45,10 +46,13 @@ export function AppProvider({ store, base, audio = false, signOut, children }: {
 
   const refresh = useCallback(async () => {
     try {
-      setData(await store.load());
+      const next = await store.load();
+      setData(next);
       setError(null);
+      return next;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Your data could not be loaded.");
+      return null;
     }
   }, [store]);
 

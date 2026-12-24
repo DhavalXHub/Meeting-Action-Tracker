@@ -145,7 +145,7 @@ export function TasksPage() {
         <Board tasks={rows} limit={limit} onOpen={setEditing} />
       ) : (
         <>
-          <div className="flex items-center gap-x-3 border-b border-ink/70 text-xs text-muted md:grid md:grid-cols-[auto_1fr_10rem_12rem_8.5rem]">
+          <div className="flex items-center gap-x-3 border-b border-ink/70 pr-1 text-xs text-muted md:grid md:grid-cols-[auto_1fr_10rem_12rem_8.5rem]">
             <label className="flex h-11 items-center gap-2 md:h-8">
               <span className="flex w-11 justify-center md:w-8">
                 <input
@@ -186,7 +186,7 @@ export function TasksPage() {
                 <span className="block text-muted">
                   <span className="flex flex-wrap gap-x-3">
                     {meetingOf(t) && <span>{meetingOf(t)}</span>}
-                    <TaskNotes task={t} />
+                    <TaskNotes task={t} statusShown />
                   </span>
                 </span>
               </button>

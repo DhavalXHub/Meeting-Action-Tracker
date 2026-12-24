@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-const PAGES = ["/", "/privacy", "/reset-password", "/demo", "/demo/my", "/demo/agenda", "/demo/meetings", "/demo/meetings/new", "/demo/tasks", "/demo/people", "/demo/settings"];
+const PAGES = ["/", "/privacy", "/reset-password", "/join", "/recap", "/demo", "/demo/my", "/demo/agenda", "/demo/meetings", "/demo/meetings/new", "/demo/tasks", "/demo/tasks?view=board", "/demo/updates", "/demo/search?q=launch", "/demo/people", "/demo/settings"];
 
 async function check(page: Page) {
   await expect(page.locator("h1").first()).toBeVisible();
@@ -24,8 +24,10 @@ for (const [size, viewport] of Object.entries({ phone: { width: 375, height: 800
         await page.goto("/demo/meetings/new");
         await page.getByRole("button", { name: "Use sample notes" }).click();
         await page.getByRole("button", { name: "Find tasks" }).click();
-        await expect(page.getByRole("heading", { name: "Check the tasks" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Check what we found" })).toBeVisible();
         await check(page);
+        const keep = page.getByRole("button", { name: "Keep it anyway" });
+        while (await keep.count()) await keep.first().click();
         await page.getByRole("button", { name: /^Approve/ }).click();
         await expect(page.getByRole("button", { name: "Copy recap" })).toBeVisible();
         await check(page);
@@ -36,3 +38,13 @@ for (const [size, viewport] of Object.entries({ phone: { width: 375, height: 800
         await expect(page.getByRole("dialog")).toHaveCount(0);
       });
     });
+
+test.describe("a wrong address", () => {
+  test.use({ allowedErrors: /404/ });
+  test("shows a page that leads back", async ({ page }) => {
+    await page.goto("/no-such-page");
+    await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
+    await page.getByRole("link", { name: "Go to the start" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  });
+});

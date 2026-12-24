@@ -216,7 +216,7 @@ function PersonDialog({ person, removable, onClose }: { person: Profile; removab
           </Field>
           <div className="flex justify-between gap-2 border-t border-line pt-4">
             {removable ? (
-              <Button variant="quiet" className="text-danger" onClick={() => setRemoving(true)}>
+              <Button variant="quiet-danger" onClick={() => setRemoving(true)}>
                 Remove from workspace
               </Button>
             ) : (

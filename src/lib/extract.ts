@@ -5,6 +5,9 @@ import { heuristicExtract, heuristicItems } from "./heuristic";
 import type { Extraction } from "./store";
 import { type ExtractedItem, type ExtractedTask, LlmResponseSchema, PRIORITIES } from "./types";
 
+/** Any service that speaks the same language as Groq can stand in for it. */
+export const GROQ_URL = process.env.GROQ_URL || "https://api.groq.com/openai/v1";
+
 /** Change this whenever the prompt changes, so saved meetings show which version read them. */
 const PROMPT_VERSION = "2";
 const SYSTEM_PROMPT = `You read meeting notes. Respond ONLY with JSON: {"tasks":[{"title","description","owner_name","owner_group","deadline","deadline_text","priority","source_context"}],"decisions":[{"text","source_context"}],"questions":[{"text","source_context"}],"summary"}.
@@ -116,7 +119,7 @@ function groq(key: string, model = process.env.GROQ_MODEL || "openai/gpt-oss-120
     engine: "groq",
     model,
     ask: async (notes, date) => {
-      const reply = await post("https://api.groq.com/openai/v1/chat/completions", { authorization: `Bearer ${key}` }, {
+      const reply = await post(`${GROQ_URL}/chat/completions`, { authorization: `Bearer ${key}` }, {
         model,
         temperature: 0,
         messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: userPrompt(notes, date) }],

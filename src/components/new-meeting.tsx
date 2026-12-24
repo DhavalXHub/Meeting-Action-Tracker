@@ -60,7 +60,9 @@ function MeetingForm() {
     });
   const extract = () =>
     attempt("Finding tasks", async () => {
-      change({ review: toReview(await store.extract(notes, date), profiles) });
+      // The team is loaded again too, so that someone who has just joined is recognised.
+      const [found, latest] = await Promise.all([store.extract(notes, date), refresh()]);
+      change({ review: toReview(found, latest?.profiles ?? profiles) });
       window.scrollTo({ top: 0 });
     });
   const save = () =>

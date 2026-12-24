@@ -8,6 +8,9 @@ const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers
 void createBackend().then(({ handle }) => {
   createServer(async (req, res) => {
     if (req.method === "OPTIONS") return res.writeHead(204, CORS).end();
+    // Speech always gives the same sentence, and the text model is down, so the simple rules take over.
+    if (req.url === "/groq/audio/transcriptions") return res.writeHead(200, { "content-type": "application/json" }).end('{"text":"Rahul will book the hall by Friday."}');
+    if (req.url?.startsWith("/groq/")) return res.writeHead(503).end();
     const parts: Buffer[] = [];
     for await (const part of req) parts.push(part);
     const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)]));
