@@ -41,17 +41,15 @@ export function LiveApp({ audio, children }: { audio: boolean; children: ReactNo
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  /** Fails when the account cannot be read, so that whoever changed something can say so. */
+  const reload = useCallback(async () => {
     if (!userId) return;
-    try {
-      const [me, workspaces] = await Promise.all([account.load(), account.workspaces()]);
-      if (!me) throw new Error("Your profile is missing. Sign out and create the account again, or ask for help.");
-      setLoaded({ userId, me, workspaces });
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Your account could not be loaded.");
-    }
+    const [me, workspaces] = await Promise.all([account.load(), account.workspaces()]);
+    if (!me) throw new Error("Your profile is missing. Sign out and create the account again, or ask for help.");
+    setLoaded({ userId, me, workspaces });
+    setError(null);
   }, [userId]);
+  const load = useCallback(() => reload().catch((e) => setError(e instanceof Error ? e.message : "Your account could not be loaded.")), [reload]);
   useEffect(() => {
     // State changes only after the requests finish.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -88,7 +86,7 @@ export function LiveApp({ audio, children }: { audio: boolean; children: ReactNo
     const wanted = chosen ?? localStorage.getItem(CHOSEN);
     const workspace = workspaces.find((w) => w.id === wanted) ?? workspaces[0];
     return (
-      <LiveContext value={{ me, workspaces, reload: load, open }}>
+      <LiveContext value={{ me, workspaces, reload, open }}>
         {workspace ? (
           <InWorkspace key={workspace.id} me={me} workspace={workspace} audio={audio}>
             {children}

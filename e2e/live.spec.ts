@@ -246,6 +246,19 @@ test.describe("when the server fails", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("heading", { name: "Welcome, Asha Mehta" })).toBeVisible();
   });
+  test("a new workspace that does not load can be opened by trying again, without making a second one", async ({ page }) => {
+    await signUp(page, "Asha Mehta");
+    await page.getByLabel("Workspace name").fill("Checkout team");
+    await page.route("**/api/account", (r) => r.fulfill(broken));
+    await page.getByRole("button", { name: "Create workspace" }).click();
+    await expect(page.getByText("Something went wrong on our side")).toBeVisible();
+    await page.unroute("**/api/account");
+    await page.getByRole("button", { name: "Create workspace" }).click();
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+    const workspaces = page.waitForResponse("**/api/workspaces");
+    await page.reload();
+    expect(await (await workspaces).json()).toHaveLength(1);
+  });
   test("an answer that arrives cut off counts as a failure, not as an empty account", async ({ page }) => {
     await page.route("**/api/account", (r) => r.fulfill({ contentType: "application/json", body: '{"id":"' }));
     await signUp(page, "Asha Mehta");

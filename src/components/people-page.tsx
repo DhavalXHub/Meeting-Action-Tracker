@@ -68,7 +68,7 @@ export function PeoplePage() {
                   const role = e.target.value as Role;
                   void act(() => store.updatePerson(p.id, { role }), `${p.full_name} is now ${role === "member" ? "a member" : `an ${role}`}`).then((saved) => {
                     // What this person may open depends on their own role.
-                    if (saved && p.id === me.id) void session?.reload();
+                    if (saved && p.id === me.id) session?.reload().catch(notify.failed);
                   });
                 }}
               >

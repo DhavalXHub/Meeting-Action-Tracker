@@ -78,4 +78,12 @@ Nothing new was found.
 
 With 5,000 tasks on a computer slowed down four times, every page opened in under a second. All tests passed again: 147 unit and database tests, 113 each in Chromium and Firefox, 111 in WebKit with the two recording tests skipped.
 
-Rounds 5 and 6 found nothing critical, high or medium, so the search ends here. What only the public address can show is checked after the release.
+Rounds 5 and 6 found nothing critical, high or medium.
+
+## During the release
+
+| Severity | Problem | Result |
+|---|---|---|
+| Medium | If loading failed right after a workspace was made, the button stayed grey without a message | Fixed: it says so, and trying again opens the same workspace; browser test |
+
+It was found while looking into one Firefox test that failed once on GitHub. The failure could not be repeated, so it is not certain that this was the cause.

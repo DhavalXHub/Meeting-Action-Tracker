@@ -10,12 +10,15 @@ export function NewWorkspaceForm({ onDone }: { onDone?: () => void }) {
   const { reload, open } = useLive()!;
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
+  /** Made already, but not shown yet because loading it failed. Trying again must not make a second one. */
+  const [made, setMade] = useState<string | null>(null);
   const create = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const name = String(new FormData(e.currentTarget).get("name")).trim();
     setBusy(true);
     try {
-      const id = await account.createWorkspace(name);
+      const id = made ?? (await account.createWorkspace(name));
+      setMade(id);
       open(id);
       await reload();
       onDone?.();
