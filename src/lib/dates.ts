@@ -18,6 +18,8 @@ const NUMERIC_SHORT = re(String.raw`\b(?:by|on|before|due)\s+(\d{1,2})/(\d{1,2})
 const MONTH_FIRST = re(String.raw`${PREFIX}(?:${WEEKDAY},?\s+)?${MONTH}\s+${DAY}\b${YEAR}`);
 const DAY_FIRST = re(String.raw`${PREFIX}(?:${WEEKDAY},?\s+)?${DAY}\s+(?:of\s+)?${MONTH}(?![a-z])${YEAR}`);
 const WEEKDAY_NEXT_WEEK = re(String.raw`${PREFIX}${WEEKDAY}\s+next\s+week\b`);
+// Short names need "by" or "next" before them, because "sat", "sun" and "wed" are also words.
+const SHORT_WEEKDAY = /\b((?:by|on|before|due|next)\s+)(sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)\b/gi;
 const WEEKDAY_ONLY = re(String.raw`\b(?:(?:by|on|before|due)\s+)?(next\s+|this\s+)?${WEEKDAY}\b`);
 const IN_PERIOD = re(String.raw`\b(?:in|within)\s+${COUNT}\s+(day|week)s?\b`);
 const END_OF_WEEK = /\b(?:end of (?:the |this )?week|eow)\b/i;
@@ -71,6 +73,14 @@ export type DeadlineResult = { phrase: string; date: string | null } | null;
  * More specific forms are tried first: "Friday 25 December" is a date, not "Friday".
  */
 export function findDeadline(sentence: string, meetingDate: string): DeadlineResult {
+  const short = sentence.match(SHORT_WEEKDAY)?.[0];
+  const full = short?.replace(SHORT_WEEKDAY, (_, before: string, day: string) => before + DAYS.find((d) => d.startsWith(day.slice(0, 3).toLowerCase())));
+  if (!short || !full) return findWrittenDeadline(sentence, meetingDate);
+  const result = findWrittenDeadline(sentence.replace(short, full), meetingDate);
+  return result && { ...result, phrase: result.phrase.replace(full, short) };
+}
+
+function findWrittenDeadline(sentence: string, meetingDate: string): DeadlineResult {
   const base = parseIso(meetingDate);
   const dow = base.getUTCDay();
   const found = (m: RegExpMatchArray, date: string | null) => ({ phrase: m[0].trim(), date });
@@ -109,7 +119,7 @@ export function findDeadline(sentence: string, meetingDate: string): DeadlineRes
 
   m = sentence.match(/\b(?:the\s+)?day after tomorrow\b/i);
   if (m) return found(m, after(2));
-  m = sentence.match(/\btomorrow\b/i);
+  m = sentence.match(/\b(?:tomorrow|tmrw|tmr)\b/i);
   if (m) return found(m, after(1));
   m = sentence.match(/\b(?:today|end of (?:the )?day|eod)\b/i);
   if (m) return found(m, meetingDate);

@@ -77,9 +77,14 @@ Create a key at [aistudio.google.com](https://aistudio.google.com/apikey) and se
 
 - `npm test`: dates, owners, source checks, malformed AI replies, file reading, exports, API permissions, and the database rules in a real Postgres engine.
 - `npm run test:e2e`: the main journeys, sign-in against a made-up account service, and every page at phone and desktop size in light and dark, checked with axe.
+- `npm run eval`: scores the extraction on labelled notes. Results and failures are in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Known limitations
 
 - Scanned PDFs without text cannot be read.
 - The extraction rate limit is in-memory per server instance.
 - Owners named in notes who aren't registered users stay "unassigned" until an admin assigns a real account.
+
+## License
+
+All rights reserved. To report a security problem, see [SECURITY.md](SECURITY.md).

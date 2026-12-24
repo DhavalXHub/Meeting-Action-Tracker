@@ -65,11 +65,16 @@ export function parseModelOutput(text: string): ExtractedTask[] {
   return parsed.data.tasks.map((t) => ({ ...t, flags: [] }));
 }
 
-async function geminiExtract(notes: string, meetingDate: string, apiKey: string): Promise<ExtractedTask[]> {
+export async function geminiExtract(notes: string, meetingDate: string, apiKey: string): Promise<ExtractedTask[]> {
   const preferred = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   try {
     return await geminiCall(preferred, notes, meetingDate, apiKey);
   } catch (e) {
+    // "Busy" usually passes within a second or two, so it is worth one more try before using the simple rules.
+    if (e instanceof ProviderError && e.status === 503) {
+      await new Promise((done) => setTimeout(done, 1_500));
+      return geminiCall(preferred, notes, meetingDate, apiKey);
+    }
     // If the configured model was retired, retry once with Google's rolling Flash alias.
     if (e instanceof ProviderError && e.status === 404 && preferred !== "gemini-flash-latest") {
       return geminiCall("gemini-flash-latest", notes, meetingDate, apiKey);
