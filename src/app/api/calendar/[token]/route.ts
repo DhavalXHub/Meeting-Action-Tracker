@@ -1,6 +1,6 @@
 import { forEveryone, HttpError, run } from "@/lib/api";
 import { deadlinesToIcs, type Deadline } from "@/lib/export";
-import { TokenSchema } from "@/lib/types";
+import { TokenSchema } from "@/lib/schemas";
 
 /** Calendar apps fetch this address themselves, so the token has to be part of it. */
 export async function GET(req: Request, ctx: { params: Promise<{ token: string }> }) {

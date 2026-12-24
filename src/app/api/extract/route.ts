@@ -1,6 +1,6 @@
 import { addressHash, forAdmins, HttpError, readBody, run } from "@/lib/api";
 import { extractFromNotes } from "@/lib/extract";
-import { ExtractRequestSchema } from "@/lib/types";
+import { ExtractRequestSchema } from "@/lib/schemas";
 
 const MAX_BYTES = 250_000; // 50,000 characters, allowing for scripts that need several bytes each
 const LIMIT: Record<string, string> = {

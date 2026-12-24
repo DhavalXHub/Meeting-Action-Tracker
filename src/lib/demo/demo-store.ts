@@ -3,7 +3,7 @@ import { leftOut, normalise, postProcess, postProcessItems } from "../checks";
 import { heuristicExtract, heuristicItems } from "../heuristic";
 import type { Extraction, Store } from "../store";
 import type { AddToMeetingInput, Notification, Profile, SearchResult, Task, TaskPatch, Workspace } from "../types";
-import { SAMPLE_NOTES, SAMPLE_REPLY } from "./sample";
+import { SAMPLE_ITEMS, SAMPLE_NOTES, SAMPLE_REPLY, SAMPLE_SUMMARY } from "./sample";
 import { seedDemo, type DemoData } from "./seed";
 
 // The demo lives in this browser's storage and never calls the server. Its role checks only
@@ -26,10 +26,17 @@ export const resetDemo = () => localStorage.removeItem(KEY);
 
 function extract(notes: string, meetingDate: string): Extraction {
   const ruleBased = postProcess(heuristicExtract(notes, meetingDate), notes, meetingDate);
-  const rest = { items: postProcessItems(heuristicItems(notes), notes), summary: "" };
-  if (notes.trim() !== SAMPLE_NOTES) return { ...rest, tasks: ruleBased, possible: [], engine: "rule-based", extracted_by: "simple rules" };
+  if (notes.trim() !== SAMPLE_NOTES) return { items: postProcessItems(heuristicItems(notes), notes), summary: "", tasks: ruleBased, possible: [], engine: "rule-based", extracted_by: "simple rules" };
   const tasks = postProcess(SAMPLE_REPLY, notes, meetingDate);
-  return { ...rest, tasks, possible: leftOut(tasks, ruleBased), engine: "gemini-saved", extracted_by: "saved answer" };
+  return { items: postProcessItems(SAMPLE_ITEMS, notes), summary: SAMPLE_SUMMARY, tasks, possible: leftOut(tasks, ruleBased), engine: "gemini-saved", extracted_by: "saved answer" };
+}
+
+/** Lists never carry the notes or who was there, as in the live app. */
+function withoutNotes(m: DemoData["meetings"][number]) {
+  const listed: Partial<typeof m> = { ...m };
+  delete listed.original_notes;
+  delete listed.people;
+  return listed as Omit<typeof m, "original_notes" | "people">;
 }
 
 const now = () => new Date().toISOString();
@@ -110,7 +117,7 @@ export function demoStore(me: Profile): Store {
       const ids = new Set(meetings.map((m) => m.id));
       return {
         profiles: data.profiles.map((p) => (manages || p.id === me.id ? p : { ...p, email: null })),
-        meetings: meetings.map(({ original_notes: _notes, people: _people, ...m }) => m).sort((a, b) => b.meeting_date.localeCompare(a.meeting_date)),
+        meetings: meetings.map(withoutNotes).sort((a, b) => b.meeting_date.localeCompare(a.meeting_date)),
         items: data.items.filter((i) => ids.has(i.meeting_id)),
         tasks: myTasks(data),
         requests: data.requests.filter((r) => manages || r.requested_by === me.id),

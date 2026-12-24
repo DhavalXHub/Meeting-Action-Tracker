@@ -1,5 +1,5 @@
 import { done, forMembers, readBody, run } from "@/lib/api";
-import { RequestSchema } from "@/lib/types";
+import { RequestSchema } from "@/lib/schemas";
 
 /** The owner of a task asks for a new date, or says it is not theirs. */
 export const POST = forMembers(async ({ req, db, workspace, id }) => {

@@ -3,13 +3,14 @@ import { leftOut, postProcess, postProcessItems } from "./checks";
 import { weekdayName } from "./dates";
 import { heuristicExtract, heuristicItems } from "./heuristic";
 import type { Extraction } from "./store";
-import { type ExtractedItem, type ExtractedTask, LlmResponseSchema, PRIORITIES } from "./types";
+import { LlmResponseSchema } from "./schemas";
+import { type ExtractedItem, type ExtractedTask, PRIORITIES } from "./types";
 
 /** Any service that speaks the same language as Groq can stand in for it. */
 export const GROQ_URL = process.env.GROQ_URL || "https://api.groq.com/openai/v1";
 
 /** Change this whenever the prompt changes, so saved meetings show which version read them. */
-const PROMPT_VERSION = "2";
+export const PROMPT_VERSION = "2";
 const SYSTEM_PROMPT = `You read meeting notes. Respond ONLY with JSON: {"tasks":[{"title","description","owner_name","owner_group","deadline","deadline_text","priority","source_context"}],"decisions":[{"text","source_context"}],"questions":[{"text","source_context"}],"summary"}.
 Rules for tasks:
 - Include only genuine actionable tasks someone committed to or was asked to do. Discussions, decisions, opinions and status updates are NOT tasks.

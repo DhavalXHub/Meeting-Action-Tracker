@@ -78,3 +78,11 @@ test("similar open tasks are noticed; finished or different ones are not", () =>
   assert.equal(similarOpenTask("Fix mobile login bug", [task("Fix mobile login bug", "completed")]), null);
   assert.equal(similarOpenTask("Fix the search page", [task("Fix the login page")]), null);
 });
+
+test("a description that only repeats the notes is left out", () => {
+  const notes = "Priya will send the invoice by Friday. The client moved offices.";
+  const task = { title: "Send the invoice", owner_name: "Priya", owner_group: null, deadline: null, deadline_text: "by Friday", priority: "medium" as const, source_context: "Priya will send the invoice by Friday.", flags: [] };
+  const describe = (description: string) => postProcess([{ ...task, description }], notes, "2026-12-16")[0].description;
+  assert.equal(describe("Priya will send the invoice by Friday"), "");
+  assert.equal(describe("Use the client's new address."), "Use the client's new address.");
+});

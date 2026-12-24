@@ -1,5 +1,5 @@
 import { forEveryone, HttpError, readBody, run } from "@/lib/api";
-import { TokenSchema } from "@/lib/types";
+import { TokenSchema } from "@/lib/schemas";
 
 /** Shows a visitor which workspace an invitation is for, before they sign in. */
 export const POST = forEveryone(async ({ req, db }) => {

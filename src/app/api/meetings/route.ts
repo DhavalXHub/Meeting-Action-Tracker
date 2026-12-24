@@ -1,5 +1,5 @@
 import { forAdmins, readBody, run } from "@/lib/api";
-import { SaveMeetingSchema } from "@/lib/types";
+import { SaveMeetingSchema } from "@/lib/schemas";
 
 /** Saves an approved meeting with its tasks, decisions and questions, all or nothing. */
 export const POST = forAdmins(async ({ req, db, workspace }) => {

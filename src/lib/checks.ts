@@ -34,7 +34,9 @@ export function postProcess(tasks: ExtractedTask[], notes: string, meetingDate: 
     const { deadline, flags } = resolveDeadline(t, sentences, meetingDate, dayFirst);
     if (!owner) flags.unshift("missing_owner");
     if (!inNotes(t.source_context)) flags.push("source_not_found");
-    result.push({ ...t, owner_name: owner, owner_group: inNotes(t.owner_group) ? t.owner_group : null, deadline, flags });
+    // Models often repeat the source sentence as the description, which is already shown beside the task.
+    const description = key.source.includes(normalise(t.description)) ? "" : t.description;
+    result.push({ ...t, description, owner_name: owner, owner_group: inNotes(t.owner_group) ? t.owner_group : null, deadline, flags });
   }
   return result;
 }

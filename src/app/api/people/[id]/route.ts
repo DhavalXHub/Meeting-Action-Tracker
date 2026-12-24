@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { done, forAdmins, forMembers, HttpError, mustChange, readBody, run } from "@/lib/api";
-import { PersonPatchSchema } from "@/lib/types";
+import { PersonPatchSchema } from "@/lib/schemas";
 
 export const PATCH = forAdmins(async ({ req, db, workspace, id }) => {
   const { role, other_names } = await readBody(req, PersonPatchSchema);

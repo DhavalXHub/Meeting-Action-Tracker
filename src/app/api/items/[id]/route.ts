@@ -1,5 +1,5 @@
 import { forAdmins, HttpError, mustChange, readBody } from "@/lib/api";
-import { ItemPatchSchema } from "@/lib/types";
+import { ItemPatchSchema } from "@/lib/schemas";
 
 /** Decisions and open questions. */
 export const PATCH = forAdmins(async ({ req, db, workspace, id }) => {

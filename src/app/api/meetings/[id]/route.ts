@@ -1,5 +1,5 @@
 import { done, forAdmins, forMembers, HttpError, mustChange, readBody, run } from "@/lib/api";
-import { MeetingPatchSchema } from "@/lib/types";
+import { MeetingPatchSchema } from "@/lib/schemas";
 
 /** Notes come back as null when this person may not read them. */
 export const GET = forMembers(async ({ db, workspace, id }) => {

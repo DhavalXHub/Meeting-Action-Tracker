@@ -1,5 +1,5 @@
 import { done, forSignedIn, HttpError, mustChange, readBody, run } from "@/lib/api";
-import { AccountPatchSchema } from "@/lib/types";
+import { AccountPatchSchema } from "@/lib/schemas";
 
 export const GET = forSignedIn(({ db, userId }) => run(db.from("profiles").select("id,full_name,email,time_zone").eq("id", userId).maybeSingle()));
 

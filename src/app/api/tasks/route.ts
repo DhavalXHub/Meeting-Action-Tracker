@@ -1,6 +1,6 @@
 import { forMembers, HttpError, readAll, readBody, run } from "@/lib/api";
 import { TASK_PAGE } from "@/lib/tasks";
-import { NewTaskSchema } from "@/lib/types";
+import { NewTaskSchema } from "@/lib/schemas";
 
 const COLUMNS =
   "id,meeting_id,title,description,owner_id,owner_name,helpers,deadline,date_changes,priority,status,blocked_reason,checklist,source_context,accepted_at,completed_at,created_by,created_at,updated_at";

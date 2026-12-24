@@ -1,5 +1,5 @@
 import { forAdmins, readBody, run } from "@/lib/api";
-import { InviteSchema } from "@/lib/types";
+import { InviteSchema } from "@/lib/schemas";
 
 export const GET = forAdmins(({ db, workspace }) =>
   run(db.from("invitations").select("id,role,email,expires_at,accepted_at").eq("workspace_id", workspace).is("accepted_at", null).gt("expires_at", new Date().toISOString()).order("created_at").limit(200)));

@@ -1,5 +1,5 @@
 import { forEveryone, HttpError, readBody, run } from "@/lib/api";
-import { TokenSchema } from "@/lib/types";
+import { TokenSchema } from "@/lib/schemas";
 
 /** The token is sent in the body, so it stays out of addresses and server logs. */
 export const POST = forEveryone(async ({ req, db }) => {

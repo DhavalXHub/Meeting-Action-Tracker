@@ -97,7 +97,7 @@ export function ReviewTasks({ notes, date, review, onChange }: Props) {
         <section>
           <SectionTitle count={drafts.length}>Tasks</SectionTitle>
           <p className="py-3 text-muted">
-            {warning ?? ENGINE[engine]} {drafts.length > 0 && (attention ? `${attention} of ${drafts.length} need an answer from you, or can be saved as they are.` : "Every task has an owner and a date.")}{" "}
+            {warning ?? ENGINE[engine]} {drafts.length > 0 && (attention ? `${attention} of ${drafts.length} ${attention === 1 ? "needs" : "need"} an answer from you. You can also save without one.` : "Every task has an owner and a date.")}{" "}
             <button className="hidden underline underline-offset-4 hover:text-ink md:inline" onClick={() => setHelp(true)}>
               Keyboard shortcuts
             </button>

@@ -1,5 +1,5 @@
 import { forSignedIn, readBody, run } from "@/lib/api";
-import { WorkspaceSchema } from "@/lib/types";
+import { WorkspaceSchema } from "@/lib/schemas";
 
 /** The workspaces this person belongs to, with their role in each. */
 export const GET = forSignedIn(async ({ db, userId }) => {

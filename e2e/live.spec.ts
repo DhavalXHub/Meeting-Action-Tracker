@@ -87,7 +87,8 @@ test("unfinished work can be continued on another device", async ({ page, browse
   await expect(other.getByLabel("Task", { exact: true }).first()).toHaveValue("Changed by hand");
 });
 
-test("a recording becomes notes", async ({ page }) => {
+test("a recording becomes notes", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "this test browser has no pretend microphone");
   await newTeam(page);
   await page.getByRole("link", { name: "New meeting" }).click();
   await page.getByRole("button", { name: "Use audio" }).click();

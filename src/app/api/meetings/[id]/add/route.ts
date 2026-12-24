@@ -1,5 +1,5 @@
 import { done, forAdmins, readBody, run } from "@/lib/api";
-import { AddToMeetingSchema } from "@/lib/types";
+import { AddToMeetingSchema } from "@/lib/schemas";
 
 /** Adds tasks, decisions and questions found when the notes were read again. */
 export const POST = forAdmins(async ({ req, db, id }) => {

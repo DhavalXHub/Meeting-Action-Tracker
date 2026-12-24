@@ -1,5 +1,5 @@
 import { forMembers, HttpError, mustChange, readBody, run } from "@/lib/api";
-import { TaskPatchSchema } from "@/lib/types";
+import { TaskPatchSchema } from "@/lib/schemas";
 
 /** Comments and history, which only an open task needs. */
 export const GET = forMembers(async ({ db, workspace, id }) => {

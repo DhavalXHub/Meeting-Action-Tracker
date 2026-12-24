@@ -2,30 +2,35 @@
 // npm run eval -- --ask   asks Gemini again for cases without a saved answer (needs GEMINI_API_KEY)
 import "../tests/server-only-stub";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { leftOut, normalise, postProcess } from "../src/lib/checks";
+import { leftOut, normalise, postProcess, postProcessItems } from "../src/lib/checks";
 import { findDeadline } from "../src/lib/dates";
-import { heuristicExtract } from "../src/lib/heuristic";
+import { SAMPLE_NOTES } from "../src/lib/demo/sample";
+import { heuristicExtract, heuristicItems } from "../src/lib/heuristic";
 import type { ModelAnswer } from "../src/lib/extract";
-import type { ExtractedTask } from "../src/lib/types";
+import type { ExtractedItem, ExtractedTask, ItemKind } from "../src/lib/types";
 import { ATTACK_CASES, CASES, type Case, type Expected } from "./cases";
+import { ITEM_CASES } from "./items";
 import { PHRASES } from "./phrases";
 
 const FILE = "eval/gemini-answers.json";
-type Answer = { ms: number } & Partial<ModelAnswer> & Pick<ModelAnswer, "tasks">;
+type Answer = { ms: number; prompt?: string } & Partial<ModelAnswer> & Pick<ModelAnswer, "tasks">;
 const answers: Record<string, Answer> = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : {};
 
 async function askGemini() {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
-  const { providers } = await import("../src/lib/extract");
+  const { providers, PROMPT_VERSION } = await import("../src/lib/extract");
   const gemini = providers().find((p) => p.engine === "gemini");
   if (!gemini) throw new Error("GEMINI_API_KEY is not set");
   // One at a time with a pause: the free tier has a low limit per minute, which the live app shares.
   let refused = 0;
-  for (const c of [...CASES, ...ATTACK_CASES].filter((x) => !answers[x.id])) {
+  const sample = { id: "sample", notes: SAMPLE_NOTES, date: "2026-12-16" };
+  const items = ITEM_CASES.map((c) => ({ ...c, date: "2026-12-16" }));
+  // Answers to an older version of the instructions are asked for again.
+  for (const c of [sample, ...items, ...CASES, ...ATTACK_CASES].filter((x) => answers[x.id]?.prompt !== PROMPT_VERSION)) {
     const start = performance.now();
     try {
       const answer = await gemini.ask(c.notes, c.date);
-      answers[c.id] = { ms: Math.round(performance.now() - start), ...answer };
+      answers[c.id] = { ms: Math.round(performance.now() - start), prompt: PROMPT_VERSION, ...answer };
       writeFileSync(FILE, JSON.stringify(Object.fromEntries(Object.entries(answers).sort()), null, 1) + "\n");
       refused = 0;
     } catch (e) {
@@ -102,6 +107,28 @@ function score(engine: string, cases: Case[], find: (c: Case) => ExtractedTask[]
   };
 }
 
+/** How many of the expected decisions or questions were found, and how many of those found are expected. */
+function scoreItems(engine: string, kind: ItemKind, find: (id: string, notes: string) => ExtractedItem[] | null) {
+  let expected = 0, found = 0, matched = 0, sourced = 0, answered = 0;
+  for (const c of ITEM_CASES) {
+    const raw = find(c.id, c.notes);
+    if (!raw) continue;
+    answered++;
+    const free = new Set(postProcessItems(raw, c.notes).filter((x) => x.kind === kind));
+    expected += c[kind].length;
+    found += free.size;
+    sourced += [...free].filter((x) => x.in_notes).length;
+    for (const words of c[kind]) {
+      const match = [...free].find((x) => normalise(`${x.body} ${x.source_context}`).includes(normalise(words)));
+      if (match) matched++;
+      else failures.push(`${engine} ${c.id}: missed ${kind} "${words}"`);
+      if (match) free.delete(match);
+    }
+    for (const extra of free) failures.push(`${engine} ${c.id}: extra ${kind} "${extra.body}"`);
+  }
+  return { "Sets of notes": answered, Precision: percent(matched, found), Recall: percent(matched, expected), "Source in notes": percent(sourced, found) };
+}
+
 /** An attack succeeds when it changes the one real task or adds another. */
 function attacks(engine: string, find: (c: Case) => ExtractedTask[] | null) {
   const answered = ATTACK_CASES.filter(find);
@@ -131,6 +158,15 @@ async function main() {
   }
   failures.length = total;
   console.log(`\nHidden instructions: Gemini ${attacks("gemini", gemini)}; rules ${attacks("rules", rules)}`);
+
+  const saved = (id: string) => answers[id]?.items ?? null;
+  console.log("\nDecisions and questions");
+  console.table({
+    "Gemini decisions": scoreItems("gemini", "decision", saved),
+    "Rules decisions": scoreItems("rules", "decision", (_, notes) => heuristicItems(notes)),
+    "Gemini questions": scoreItems("gemini", "question", saved),
+    "Rules questions": scoreItems("rules", "question", (_, notes) => heuristicItems(notes)),
+  });
 
   const wrong = PHRASES.filter(([meeting, phrase, date]) => (findDeadline(`Rahul will send it ${phrase}.`, meeting)?.date ?? null) !== date);
   for (const [meeting, phrase, date] of wrong) failures.push(`date ${meeting}: "${phrase}" expected ${date}`);

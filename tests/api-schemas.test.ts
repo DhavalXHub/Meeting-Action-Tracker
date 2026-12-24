@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SaveMeetingSchema, TaskPatchSchema, ExtractRequestSchema } from "../src/lib/types";
+import { SaveMeetingSchema, TaskPatchSchema, ExtractRequestSchema } from "../src/lib/schemas";
 
 const uuid = "00000000-0000-4000-8000-0000000000b1";
 

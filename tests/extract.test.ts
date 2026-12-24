@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { heuristicExtract, heuristicItems } from "../src/lib/heuristic";
 import { findDeadline } from "../src/lib/dates";
-import { LlmResponseSchema, ExtractRequestSchema, TaskPatchSchema } from "../src/lib/types";
+import { LlmResponseSchema, ExtractRequestSchema, TaskPatchSchema } from "../src/lib/schemas";
 
 // 2026-12-16 is a Wednesday.
 const MEETING = "2026-12-16";

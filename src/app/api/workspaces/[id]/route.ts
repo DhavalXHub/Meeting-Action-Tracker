@@ -1,5 +1,5 @@
 import { done, forSignedIn, HttpError, mustChange, readBody, run } from "@/lib/api";
-import { WorkspacePatchSchema, WorkspaceSchema } from "@/lib/types";
+import { WorkspacePatchSchema, WorkspaceSchema } from "@/lib/schemas";
 
 export const PATCH = forSignedIn(async ({ req, db, id }) => {
   const patch = await readBody(req, WorkspacePatchSchema);

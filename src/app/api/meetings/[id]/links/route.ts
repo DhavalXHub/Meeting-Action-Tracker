@@ -1,5 +1,5 @@
 import { forAdmins, readBody, run } from "@/lib/api";
-import { ShareSchema } from "@/lib/types";
+import { ShareSchema } from "@/lib/schemas";
 
 export const GET = forAdmins(({ db, workspace, id }) =>
   run(db.from("share_links").select("id,include_notes,expires_at").eq("workspace_id", workspace).eq("meeting_id", id).order("created_at").limit(100)));

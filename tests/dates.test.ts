@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findDeadline } from "../src/lib/dates";
-import { ExtractRequestSchema } from "../src/lib/types";
+import { ExtractRequestSchema } from "../src/lib/schemas";
 
 const MEETING = "2026-12-16"; // Wednesday
 
