@@ -1,46 +1,21 @@
-// Runs the REAL supabase/schema.sql against an in-process Postgres (PGlite), never the live database.
-// Only the Supabase-provided pieces are shimmed: the auth schema, auth.uid() and the anon/authenticated roles.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
+import { createDatabase, migrations } from "./database";
 
 const ADMIN = "00000000-0000-4000-8000-0000000000a1";
 const ALICE = "00000000-0000-4000-8000-0000000000b1"; // employee
 const BOB = "00000000-0000-4000-8000-0000000000b2"; // employee
 const LATE = "00000000-0000-4000-8000-0000000000c1"; // signed up before the trigger existed
 
-const schema = readFileSync(join(process.cwd(), "supabase", "schema.sql"), "utf8");
+const [baseline] = migrations;
 let db: PGlite;
-
-const SHIM = `
-  create role anon nologin; create role authenticated nologin;
-  create schema auth;
-  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}'::jsonb);
-  create function auth.uid() returns uuid language sql stable as $$
-    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  grant usage on schema public, auth to anon, authenticated;
-  -- Supabase grants API roles broad table/function privileges by default; RLS and explicit revokes do the gating.
-  alter default privileges in schema public grant all on tables to anon, authenticated;
-  alter default privileges in schema public grant execute on functions to anon, authenticated;
-`;
-
-async function as<T>(uid: string | null, fn: () => Promise<T>): Promise<T> {
-  await db.exec(`set role ${uid ? "authenticated" : "anon"}; select set_config('request.jwt.claim.sub', '${uid ?? ""}', false);`);
-  try {
-    return await fn();
-  } finally {
-    await db.exec("reset role");
-  }
-}
-const rows = async (sql: string, params: unknown[] = []) => (await db.query<Record<string, unknown>>(sql, params)).rows;
+let rows: Awaited<ReturnType<typeof createDatabase>>["rows"];
+let as: Awaited<ReturnType<typeof createDatabase>>["as"];
 const rejects = (p: Promise<unknown>, re: RegExp) => assert.rejects(p, re);
 
 before(async () => {
-  db = new PGlite();
-  await db.exec(SHIM);
-  await db.exec(schema.replace("create extension if not exists pgcrypto;", ""));
+  ({ db, rows, as } = await createDatabase());
   await db.exec(`insert into public.admin_emails values ('Boss@Example.com')`); // mixed case on purpose
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -191,7 +166,7 @@ test("backfill creates missing profiles (with admin role by admin_emails) and is
   await db.exec(`insert into auth.users (id, email) values ('${LATE}', 'BOSS@example.com'), ('00000000-0000-4000-8000-0000000000c2', 'late@example.com')`);
   await db.exec("alter table auth.users enable trigger on_auth_user_created");
   assert.equal((await rows("select * from public.profiles where id = $1", [LATE])).length, 0); // locked-out state
-  const backfill = schema.slice(schema.indexOf("-- Backfill"), schema.indexOf("-- If the admin already signed up"));
+  const backfill = baseline.slice(baseline.indexOf("-- Backfill"), baseline.indexOf("-- If the admin already signed up"));
   assert.ok(backfill.includes("insert into public.profiles"));
   await db.exec(backfill);
   await db.exec(backfill); // second run must be a no-op

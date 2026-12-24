@@ -10,7 +10,7 @@ Meeting notes → AI extraction (JSON) → server validation → human review �
 
 - **Notes input**: title, meeting date, notes textarea, `.txt`/`.md` upload (1 MB limit).
 - **AI extraction**: Gemini returns strict JSON (title, description, owner, deadline, priority, source sentence). Relative deadlines ("by Friday", "tomorrow") are resolved against the meeting date. Vague ones ("next week") are left blank and flagged.
-- **Safeguards**: Zod validation of every model response, malformed/empty responses rejected, owners that don't appear in the notes are dropped (anti-hallucination), duplicates removed. If the AI call fails, a deterministic rule-based parser is used and the UI says so.
+- **Safeguards**: Zod validation of every model response, malformed/empty responses rejected, owners that don't appear in the notes are dropped, dates are worked out in code, a source sentence that isn't in the notes must be confirmed by a person, and true duplicates are merged. Sentences that read like tasks but were skipped by the AI are listed for the admin to add. If the AI call fails, a deterministic rule-based parser is used and the UI says so.
 - **Human review**: editable cards for title, description, owner, deadline and priority, with flags for missing owner, missing deadline and ambiguous deadline. Nothing is saved until an admin clicks **Approve & save**.
 - **Task management** (admin): search, filters for status/owner/priority, inline status changes, edit modal, delete with confirmation.
 - **My Tasks** (employee): assigned tasks, details, deadlines, status changes, one-click complete.
@@ -23,7 +23,7 @@ Meeting notes → AI extraction (JSON) → server validation → human review �
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Lucide icons |
 | Backend | Next.js route handlers in `src/app/api/*` |
 | AI | Google Gemini REST API (`responseMimeType: application/json`, temperature 0) with rule-based fallback (`src/lib/heuristic.ts`) |
-| Database | Supabase Postgres (`supabase/schema.sql`) |
+| Database | Supabase Postgres (`supabase/migrations/`) |
 | Auth | Supabase Auth (email + password). Supabase-issued JWTs are verified server-side with `auth.getUser()` on every API call |
 | Authorization | Role checks in route handlers **and** Postgres Row Level Security + triggers |
 
@@ -48,17 +48,18 @@ To use demo mode locally even when Supabase credentials are present (for example
 npm install
 cp .env.example .env.local   # fill in values, or leave empty for demo mode
 npm run dev                  # http://localhost:3000
-npm test                     # extraction + validation tests
+npm test                     # unit, API route and database rule tests
+npm run test:e2e             # browser test against the local demo
 npm run build
 ```
 
 ### Supabase
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/schema.sql`.
-3. Add your admin email: `insert into public.admin_emails values ('you@example.com');` (before you sign up; if you already signed up, also run `update public.profiles set role = 'admin' where email = 'you@example.com';`).
+2. In **SQL Editor**, run every file in `supabase/migrations/`, in name order.
+3. Add your admin email: `insert into public.admin_emails values ('you@example.com');` (before you sign up and confirm your email; if you already did, also run `update public.profiles set role = 'admin' where email = 'you@example.com';`).
 4. Copy the project URL and anon key from **Project Settings → API** into the env vars.
-5. Optional: for quick testing, disable "Confirm email" under **Authentication → Providers → Email**.
+5. Keep "Confirm email" on under **Authentication → Providers → Email**. Admin rights depend on verified addresses.
 
 ### Gemini
 

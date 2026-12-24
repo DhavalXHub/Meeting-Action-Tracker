@@ -7,9 +7,12 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   try {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    rateLimit(`extract:${ip}`);
     // In production mode only admins may run extraction. Demo mode has no accounts.
-    if (supabaseConfigured()) await requireUser(req, "admin");
+    if (supabaseConfigured()) {
+      rateLimit(`extract:ip:${ip}`, 60);
+      const { userId } = await requireUser(req, "admin");
+      rateLimit(`extract:user:${userId}`);
+    } else rateLimit(`extract:ip:${ip}`);
     const len = Number(req.headers.get("content-length") ?? 0);
     if (len > 120_000) throw new HttpError(413, "Request too large");
     const body = await req.json().catch(() => null);

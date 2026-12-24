@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LOCAL_DEMO } from "./mode";
 import type { CreateMeetingInput, ExtractedTask, Meeting, Profile, Task, TaskPatch } from "./types";
 
-export type ExtractResponse = { tasks: ExtractedTask[]; engine: string; warning?: string };
+export type ExtractResponse = { tasks: ExtractedTask[]; possible: ExtractedTask[]; engine: string; warning?: string };
 
 export interface Store {
   mode: "demo" | "supabase";
@@ -172,7 +172,7 @@ export function demoStore(me: Profile): Store {
       const db = load();
       if (me.role === "admin") return db.meetings;
       const ids = new Set(db.tasks.filter((t) => t.owner_id === me.id).map((t) => t.meeting_id));
-      return db.meetings.filter((m) => ids.has(m.id));
+      return db.meetings.filter((m) => ids.has(m.id)).map((m) => ({ ...m, original_notes: undefined }));
     },
     listTasks: async () => {
       const db = load();

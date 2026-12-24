@@ -48,3 +48,7 @@ supabase_gemini.env
 supabase_gemini.env.txt
 *.env.txt
 .vercel
+
+# browser tests
+/test-results/
+/playwright-report/

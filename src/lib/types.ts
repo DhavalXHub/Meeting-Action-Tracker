@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isRealDate } from "./dates";
 
 export const STATUSES = ["pending", "in_progress", "completed"] as const;
 export const PRIORITIES = ["low", "medium", "high"] as const;
@@ -15,7 +16,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
-  .refine((s) => !Number.isNaN(Date.parse(s + "T00:00:00Z")), "Invalid date");
+  .refine(isRealDate, "Invalid date");
 
 export const LIMITS = {
   notes: 50_000,
@@ -31,6 +32,7 @@ export const LlmTaskSchema = z.object({
   title: z.string().trim().min(1).max(LIMITS.title),
   description: z.string().trim().max(LIMITS.description).nullish().transform((v) => v ?? ""),
   owner_name: z.string().trim().max(120).nullish().transform((v) => (v ? v : null)),
+  owner_group: z.string().trim().max(120).nullish().transform((v) => (v ? v : null)),
   deadline: isoDate.nullish().catch(null).transform((v) => v ?? null),
   deadline_text: z.string().trim().max(120).nullish().transform((v) => (v ? v : null)),
   priority: z.enum(PRIORITIES).catch("medium"),
@@ -39,7 +41,7 @@ export const LlmTaskSchema = z.object({
 });
 export const LlmResponseSchema = z.object({ tasks: z.array(LlmTaskSchema).max(LIMITS.maxTasks) });
 
-export type ReviewFlag = "missing_owner" | "missing_deadline" | "ambiguous_deadline";
+export type ReviewFlag = "missing_owner" | "missing_deadline" | "ambiguous_deadline" | "check_deadline" | "source_not_found";
 export type ExtractedTask = z.infer<typeof LlmTaskSchema> & { flags: ReviewFlag[] };
 
 export const ExtractRequestSchema = z.object({
@@ -90,7 +92,8 @@ export interface Meeting {
   id: string;
   title: string;
   meeting_date: string;
-  original_notes: string;
+  /** Only sent to admins. */
+  original_notes?: string;
   created_by: string | null;
   created_at: string;
 }
