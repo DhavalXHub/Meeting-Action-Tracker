@@ -59,5 +59,5 @@ test("input validation", () => {
   assert.equal(ExtractRequestSchema.safeParse({ notes: "x", meeting_date: "12/16/2026" }).success, false);
   assert.equal(TaskPatchSchema.safeParse({ role: "admin" }).success, false); // unknown keys rejected
   assert.equal(TaskPatchSchema.safeParse({ status: "done" }).success, false);
-  assert.equal(CreateMeetingSchema.safeParse({ title: "m", meeting_date: MEETING, original_notes: "", tasks: [] }).success, false);
+  assert.equal(CreateMeetingSchema.safeParse({ title: " ", meeting_date: MEETING, original_notes: "", tasks: [] }).success, false);
 });

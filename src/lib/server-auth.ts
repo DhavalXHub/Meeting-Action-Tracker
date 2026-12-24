@@ -1,16 +1,29 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { LOCAL_DEMO } from "./mode";
+import { z } from "zod";
 import type { Role } from "./types";
 
-// LOCAL_DEMO is always false in production builds, so a deployed server always enforces auth when configured.
-export const supabaseConfigured = () =>
-  !LOCAL_DEMO && Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const supabaseConfigured = () =>
+  Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
+}
+
+const Id = z.string().uuid();
+export function parseId(value: string): string {
+  const id = Id.safeParse(value);
+  if (!id.success) throw new HttpError(400, "That id is not valid");
+  return id.data;
+}
+
+/** Reads and checks a JSON body, or throws a 400 with the first problem. */
+export async function readBody<T extends z.ZodType>(req: Request, schema: T): Promise<z.output<T>> {
+  const parsed = schema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "The request is not valid");
+  return parsed.data;
 }
 
 export type AuthContext = { userId: string; role: Role; db: SupabaseClient };
@@ -74,4 +87,20 @@ export function rateLimit(key: string, max = 20, windowMs = 60_000) {
   const h = hits.get(key);
   if (!h || now - h.t > windowMs) hits.set(key, { n: 1, t: now });
   else if (++h.n > max) throw new HttpError(429, "Too many requests, please wait a minute");
+}
+
+const PAGE = 1_000;
+const MAX_ROWS = 20_000;
+type Page = PromiseLike<{ data: unknown[] | null; error: { code?: string; message: string } | null }>;
+
+/** Supabase returns at most 1,000 rows per request, so longer lists are read page by page. */
+export async function readAll(page: (from: number, to: number) => Page): Promise<unknown[]> {
+  const rows: unknown[] = [];
+  for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) throw new DatabaseError(error);
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
+  }
+  return rows;
 }

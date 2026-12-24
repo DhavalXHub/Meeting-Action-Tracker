@@ -23,7 +23,7 @@ export const LIMITS = {
   title: 300,
   description: 2_000,
   meetingTitle: 200,
-  uploadBytes: 1_000_000,
+  uploadBytes: 5_000_000,
   maxTasks: 50,
 };
 
@@ -63,9 +63,17 @@ export const CreateMeetingSchema = z.object({
   title: z.string().trim().min(1, "Meeting title is required").max(LIMITS.meetingTitle),
   meeting_date: isoDate,
   original_notes: z.string().max(LIMITS.notes),
-  tasks: z.array(ApprovedTaskSchema).min(1, "Approve at least one task").max(LIMITS.maxTasks),
+  tasks: z.array(ApprovedTaskSchema).max(LIMITS.maxTasks),
 });
 export type CreateMeetingInput = z.infer<typeof CreateMeetingSchema>;
+
+export const MeetingPatchSchema = z
+  .object({ title: z.string().trim().min(1, "Meeting title is required").max(LIMITS.meetingTitle), meeting_date: isoDate })
+  .partial()
+  .strict();
+export type MeetingPatch = z.infer<typeof MeetingPatchSchema>;
+
+export const RolePatchSchema = z.object({ role: z.enum(["admin", "employee"]) }).strict();
 
 export const TaskPatchSchema = z
   .object({
@@ -92,8 +100,6 @@ export interface Meeting {
   id: string;
   title: string;
   meeting_date: string;
-  /** Only sent to admins. */
-  original_notes?: string;
   created_by: string | null;
   created_at: string;
 }

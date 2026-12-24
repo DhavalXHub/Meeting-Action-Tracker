@@ -1,11 +1,77 @@
 @import "tailwindcss";
 
-@theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  color-scheme: light dark;
+  --page: #f6f7f8;
+  --surface: #ffffff;
+  --ink: #14171a;
+  --muted: #59616a;
+  --line: #dde1e5;
+  --field: #858d95;
+  --marker: #ffd84a;
+  --marker-soft: #fff1b3;
+  --danger: #b3261e;
+  --danger-soft: #fdecea;
+  --ok: #1d6b45;
 }
 
-body {
-  background: #fafafa;
-  color: #18181b;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #111416;
+    --surface: #191d20;
+    --ink: #eceff1;
+    --muted: #a5adb5;
+    --line: #2d3338;
+    --field: #78818a;
+    --marker: #e8bd2f;
+    --marker-soft: #40370f;
+    --danger: #ff9389;
+    --danger-soft: #3a1c1a;
+    --ok: #82d4a7;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-hanken), system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), Georgia, serif;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-marker: var(--marker);
+  --color-marker-soft: var(--marker-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ok: var(--ok);
+}
+
+@layer base {
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
 }

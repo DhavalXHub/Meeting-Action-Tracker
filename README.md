@@ -1,20 +1,23 @@
 # Meeting Action Tracker
 
-Turn meeting notes into owned, trackable action items. Paste notes (or upload a `.txt`/`.md` file), let AI extract tasks with owners and deadlines, review and fix them, approve, then track progress on a dashboard. Employees see only their own tasks and can update only their status.
+Turn meeting notes into owned tasks, check each one beside the sentence it came from, and see them through to done. What is left unfinished comes back in the next agenda.
+
+**[Open the app](https://meeting-action-tracker-zeta.vercel.app)** or **[try the demo](https://meeting-action-tracker-zeta.vercel.app/demo)** with sample data and no account.
 
 ```
-Meeting notes → AI extraction (JSON) → server validation → human review → approve & save → task tracking → progress dashboard
+Notes or transcript → AI finds tasks → code checks them → a person approves → follow-up → next agenda
 ```
 
 ## Features
 
-- **Notes input**: title, meeting date, notes textarea, `.txt`/`.md` upload (1 MB limit).
-- **AI extraction**: Gemini returns strict JSON (title, description, owner, deadline, priority, source sentence). Relative deadlines ("by Friday", "tomorrow") are resolved against the meeting date. Vague ones ("next week") are left blank and flagged.
-- **Safeguards**: Zod validation of every model response, malformed/empty responses rejected, owners that don't appear in the notes are dropped, dates are worked out in code, a source sentence that isn't in the notes must be confirmed by a person, and true duplicates are merged. Sentences that read like tasks but were skipped by the AI are listed for the admin to add. If the AI call fails, a deterministic rule-based parser is used and the UI says so.
-- **Human review**: editable cards for title, description, owner, deadline and priority, with flags for missing owner, missing deadline and ambiguous deadline. Nothing is saved until an admin clicks **Approve & save**.
-- **Task management** (admin): search, filters for status/owner/priority, inline status changes, edit modal, delete with confirmation.
-- **My Tasks** (employee): assigned tasks, details, deadlines, status changes, one-click complete.
-- **Dashboard**: total, pending, in-progress, completed, overdue, completion %, upcoming deadlines, recent meetings.
+- **New meeting:** paste notes or open a text, Word, PDF, `.vtt` or `.srt` file. Files are read in the browser. Unfinished work survives a refresh.
+- **Extraction:** Gemini suggests tasks; code works out the dates and checks every owner and source sentence against the notes. If the AI fails, simple rules take over and the page says so.
+- **Review:** notes and tasks side by side, with each source sentence marked. Missing owners, unclear dates, likely duplicates and skipped sentences are pointed out. Nothing is saved until an admin approves it.
+- **Meetings:** edit, delete, and copy a recap that leaves out the notes.
+- **Tasks:** search, filters kept in the address, sorting, changes to many tasks at once, CSV download.
+- **My work:** tasks by due date, one tap to complete with undo, and a calendar file of deadlines.
+- **Next agenda:** what is overdue, unclear, in hand and finished, for one meeting series or one person.
+- **People and settings:** roles, password reset, sign out everywhere, and a full copy of the data.
 
 ## Architecture
 
@@ -34,22 +37,20 @@ Meeting notes → AI extraction (JSON) → server validation → human review �
 - RLS: admins see and write everything; employees can `select` only tasks where `owner_id = auth.uid()` (and meetings containing them), and `update` only their own tasks. A trigger rejects any employee change other than `status`.
 - New sign-ups are always `employee`. Admins are bootstrapped from the `admin_emails` table, which has RLS with no policies (invisible to API clients). A trigger blocks role changes by non-admins.
 - Meeting + tasks are inserted atomically through the `create_meeting_with_tasks` RPC, which re-checks `is_admin()`.
-- Strict Zod schemas on all inputs (unknown fields rejected), size limits, upload type/size limits, best-effort rate limit on extraction, security headers (`X-Frame-Options`, `nosniff`, HSTS…). AI key stays server-side.
+- Strict Zod schemas on all inputs (unknown fields rejected), size limits, a content security policy with a nonce, best-effort rate limit on extraction, security headers (`X-Frame-Options`, `nosniff`, HSTS…). AI key stays server-side.
 
-### Demo mode
+### Demo
 
-If `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` are not set, the app runs in a clearly labelled **demo mode**: no real login, a role switcher (Demo Admin, Rahul, Priya, Alex), data stored in the browser's `localStorage`. Demo mode is for evaluation only and is **not secure**.
-
-To use demo mode locally even when Supabase credentials are present (for example to demo without email delivery), add `NEXT_PUBLIC_LOCAL_DEMO=1` to `.env.local` and restart `npm run dev`. You get an account picker (no password), seeded meetings and tasks, and the real Gemini extraction. The flag is **ignored in production builds** (`NODE_ENV=production`), so deployed apps always enforce Supabase Auth, JWT verification and RLS. Remove the line to go back to real sign-in. "Reset demo data" in Settings restores the seed.
+`/demo` uses the same screens with a different data source (`src/lib/demo`). Its data stays in the browser and it never calls the server or the AI. The sample notes show a saved Gemini answer, labelled as saved; other notes use the simple rules.
 
 ## Setup
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in values, or leave empty for demo mode
+cp .env.example .env.local   # fill in values, or leave empty and open /demo
 npm run dev                  # http://localhost:3000
 npm test                     # unit, API route and database rule tests
-npm run test:e2e             # browser test against the local demo
+npm run test:e2e             # browser and accessibility tests on a production build
 npm run build
 ```
 
@@ -60,6 +61,7 @@ npm run build
 3. Add your admin email: `insert into public.admin_emails values ('you@example.com');` (before you sign up and confirm your email; if you already did, also run `update public.profiles set role = 'admin' where email = 'you@example.com';`).
 4. Copy the project URL and anon key from **Project Settings → API** into the env vars.
 5. Keep "Confirm email" on under **Authentication → Providers → Email**. Admin rights depend on verified addresses.
+6. Under **Authentication → URL Configuration**, add `https://your-site/reset-password` to the redirect URLs so password reset links work.
 
 ### Gemini
 
@@ -73,10 +75,11 @@ Create a key at [aistudio.google.com](https://aistudio.google.com/apikey) and se
 
 ## Tests
 
-`npm test` covers the assessment cases on the rule-based parser (single task with "by Friday", two tasks with unassigned owner and ambiguous "next week", discussion-only notes yield zero tasks), deadline resolution, rejection of malformed/empty AI output, hallucinated-owner removal, de-duplication, AI failure fallback and input validation.
+- `npm test`: dates, owners, source checks, malformed AI replies, file reading, exports, API permissions, and the database rules in a real Postgres engine.
+- `npm run test:e2e`: the main journeys, sign-in against a made-up account service, and every page at phone and desktop size in light and dark, checked with axe.
 
 ## Known limitations
 
-- PDF upload is not supported (paste the text, or upload `.txt`/`.md`).
+- Scanned PDFs without text cannot be read.
 - The extraction rate limit is in-memory per server instance.
 - Owners named in notes who aren't registered users stay "unassigned" until an admin assigns a real account.

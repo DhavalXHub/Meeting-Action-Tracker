@@ -1,7 +1,9 @@
 import "./server-only-stub";
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { extractTasks, postProcess } from "../src/lib/extract";
+import type { Task } from "../src/lib/types";
+import { locateSource, postProcess, similarOpenTask } from "../src/lib/checks";
+import { extractTasks } from "../src/lib/extract";
 import type { ExtractedTask } from "../src/lib/types";
 
 const MEETING = "2026-12-16";
@@ -60,4 +62,19 @@ test("a task the AI skipped is offered as a possible task, never lost silently",
     fetchMock.mock.restore();
     delete process.env.GEMINI_API_KEY;
   }
+});
+
+test("a source is found in the notes with its closing punctuation, whatever the spacing", () => {
+  const notes = "Hi.\nAlex to update   the API docs (urgent). Then lunch.";
+  const at = locateSource(notes, "alex to update the API docs (urgent)")!;
+  assert.equal(notes.slice(at.start, at.end), "Alex to update   the API docs (urgent).");
+  assert.equal(locateSource(notes, "Alex to update the API doc"), null);
+  assert.equal(locateSource(notes, " ... "), null);
+});
+
+test("similar open tasks are noticed; finished or different ones are not", () => {
+  const task = (title: string, status = "pending") => ({ id: title, title, status }) as Task;
+  assert.equal(similarOpenTask("Fix the mobile login bug", [task("Fix mobile login bug!")])?.id, "Fix mobile login bug!");
+  assert.equal(similarOpenTask("Fix mobile login bug", [task("Fix mobile login bug", "completed")]), null);
+  assert.equal(similarOpenTask("Fix the search page", [task("Fix the login page")]), null);
 });

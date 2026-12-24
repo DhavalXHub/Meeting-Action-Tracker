@@ -16,11 +16,11 @@ test("task patch accepts valid partial edits, assignment and unassignment", () =
   assert.ok(TaskPatchSchema.safeParse({ owner_id: null, deadline: null }).success);
 });
 
-test("create-meeting requires a title and at least one valid task, and caps task count", () => {
+test("create-meeting requires a title and valid tasks, allows none, and caps task count", () => {
   const task = { title: "Send budget", description: "", owner_id: uuid, owner_name: null, deadline: "2026-12-18", priority: "high", source_context: "" };
   const ok = { title: "Weekly sync", meeting_date: "2026-12-14", original_notes: "notes", tasks: [task] };
   assert.ok(CreateMeetingSchema.safeParse(ok).success);
-  assert.equal(CreateMeetingSchema.safeParse({ ...ok, tasks: [] }).success, false);
+  assert.ok(CreateMeetingSchema.safeParse({ ...ok, tasks: [] }).success); // a meeting can end without action items
   assert.equal(CreateMeetingSchema.safeParse({ ...ok, title: "  " }).success, false);
   assert.equal(CreateMeetingSchema.safeParse({ ...ok, meeting_date: "14/12/2026" }).success, false);
   assert.equal(CreateMeetingSchema.safeParse({ ...ok, tasks: [{ ...task, priority: "urgent" }] }).success, false);

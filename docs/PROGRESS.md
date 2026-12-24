@@ -1,21 +1,23 @@
 # Progress
 
 ## Done
-- Deadlines: full dates, day/month order, weeks, "day after tomorrow", and dates that do not exist.
-- Owners: no first-name guessing across surnames, several owners kept, teams kept as groups.
-- Extraction: dates and sources checked in code, true duplicates only, skipped sentences offered for review.
-- API: general error messages with a request ID, limits per user, only the needed columns returned.
+- Deadlines, owners and sources are worked out or checked in code. Skipped sentences are offered for review.
+- API: general error messages with a request ID, limits per user, notes opened by admins one meeting at a time.
 - Content security policy with a nonce on every page.
-- CI, API route tests, a browser test, and numbered database migrations.
+- Real pages with their own addresses, a public demo at `/demo`, and a new design ([DESIGN.md](DESIGN.md)).
+- Next agenda, meeting recap, Word, PDF and transcript files, CSV, calendar and JSON downloads.
+- Edit and delete meetings, change many tasks at once, manage roles, reset a password.
+- CI, API and database tests, browser and accessibility tests. `main` accepts only pull requests that pass them.
 
 ## Next
 - Apply `20261224000000_admin_safety.sql` to the live database, after a backup.
-- Workspaces, invitations, Google sign-in, real routes, public demo.
+- Workspaces and invitations, task comments and history, reminders.
+- An evaluation set for extraction, and a written security review.
 
 ## Blocked
 - Database work waits for the connection details in `.env.local`.
-- Google sign-in waits for the provider to be switched on in Supabase.
-- `main` can be protected once CI has run there.
+- Google sign-in waits for the provider to be switched on in Supabase. The button appears by itself when it is.
+- Password reset emails need `/reset-password` in the Supabase redirect URLs.
 
 ## Known limits
 - Rate limits are kept in memory per server instance until they move to the database.

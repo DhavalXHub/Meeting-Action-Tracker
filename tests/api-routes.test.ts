@@ -7,6 +7,7 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon";
 delete process.env.NEXT_PUBLIC_LOCAL_DEMO;
 
 const USER = "00000000-0000-4000-8000-0000000000b1";
+const MEETING = "00000000-0000-4000-8000-0000000000e1";
 const TASK = "00000000-0000-4000-8000-0000000000f1";
 let role = "employee";
 let calls: URL[] = [];
@@ -30,16 +31,54 @@ const request = (path: string, init: RequestInit = {}) =>
   new Request(`http://localhost${path}`, { ...init, headers: { authorization: "Bearer token", "content-type": "application/json" } });
 const meetingColumns = () => calls.find((u) => u.pathname === "/rest/v1/meetings")?.searchParams.get("select") ?? "";
 
-test("employees are never sent the original notes; admins are", async () => {
-  const { GET } = await import("../src/app/api/meetings/route");
+test("the meetings list never contains notes; only an admin can open them, one meeting at a time", async () => {
+  const list = await import("../src/app/api/meetings/route");
+  const one = await import("../src/app/api/meetings/[id]/route");
+  const ctx = { params: Promise.resolve({ id: MEETING }) };
+  for (role of ["employee", "admin"]) {
+    calls = [];
+    assert.equal((await list.GET(request("/api/meetings"))).status, 200);
+    assert.ok(meetingColumns().includes("title"));
+    assert.ok(!meetingColumns().includes("original_notes") && !meetingColumns().includes("*"));
+  }
+  table = () => Response.json([{ original_notes: "Notes" }]);
   role = "employee";
-  assert.equal((await GET(request("/api/meetings"))).status, 200);
-  assert.ok(meetingColumns().includes("title"));
-  assert.ok(!meetingColumns().includes("original_notes") && !meetingColumns().includes("*"));
-  calls = [];
+  assert.equal((await one.GET(request(`/api/meetings/${MEETING}`), ctx)).status, 403);
   role = "admin";
-  await GET(request("/api/meetings"));
-  assert.ok(meetingColumns().includes("original_notes"));
+  const res = await one.GET(request(`/api/meetings/${MEETING}`), ctx);
+  assert.deepEqual([res.status, await res.json()], [200, { original_notes: "Notes" }]);
+});
+
+test("only admins can edit or delete a meeting, and a missing one is reported", async () => {
+  const { PATCH, DELETE } = await import("../src/app/api/meetings/[id]/route");
+  const ctx = { params: Promise.resolve({ id: MEETING }) };
+  const patch = (body: string) => PATCH(request(`/api/meetings/${MEETING}`, { method: "PATCH", body }), ctx);
+  const remove = () => DELETE(request(`/api/meetings/${MEETING}`, { method: "DELETE" }), ctx);
+  role = "employee";
+  assert.deepEqual([(await patch('{"title":"x"}')).status, (await remove()).status], [403, 403]);
+  role = "admin";
+  assert.deepEqual([(await patch('{"title":"x"}')).status, (await remove()).status], [404, 404]);
+  assert.deepEqual([(await patch("{}")).status, (await patch('{"title":" "}')).status], [400, 400]);
+  table = () => Response.json([{ id: MEETING }]);
+  assert.deepEqual([(await patch('{"title":"x"}')).status, (await remove()).status], [204, 204]);
+});
+
+test("only admins can change roles, and the last admin cannot be demoted", async () => {
+  const { PATCH } = await import("../src/app/api/profiles/[id]/route");
+  const demote = () => PATCH(request(`/api/profiles/${USER}`, { method: "PATCH", body: '{"role":"employee"}' }), { params: Promise.resolve({ id: USER }) });
+  role = "employee";
+  assert.equal((await demote()).status, 403);
+  role = "admin";
+  assert.equal((await demote()).status, 400);
+  table = () => Response.json([{ id: USER }]);
+  assert.equal((await demote()).status, 204);
+});
+
+test("lists longer than one database page are read in full", async () => {
+  const { GET } = await import("../src/app/api/tasks/route");
+  let page = 0;
+  table = () => Response.json(Array.from({ length: page++ === 0 ? 1_000 : 5 }, (_, i) => ({ id: `${page}-${i}` })));
+  assert.equal((await (await GET(request("/api/tasks"))).json()).length, 1_005);
 });
 
 test("database errors are not shown to the browser, but carry a request id", async () => {
