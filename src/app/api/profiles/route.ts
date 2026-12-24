@@ -1,4 +1,4 @@
-import { errorResponse, requireUser, HttpError } from "@/lib/server-auth";
+import { DatabaseError, errorResponse, requireUser } from "@/lib/server-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +7,7 @@ export async function GET(req: Request) {
   try {
     const { db } = await requireUser(req);
     const { data, error } = await db.from("profiles").select("id, full_name, email, role, created_at").order("full_name");
-    if (error) throw new HttpError(400, error.message);
+    if (error) throw new DatabaseError(error);
     return Response.json(data);
   } catch (e) {
     return errorResponse(e);

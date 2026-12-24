@@ -1,8 +1,9 @@
 "use client";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Loader2, Sparkles, Trash2, Upload, Plus, CheckCheck, Quote } from "lucide-react";
 import type { Store } from "@/lib/client-store";
 import { LIMITS, PRIORITIES, type ExtractedTask, type Priority, type Profile } from "@/lib/types";
+import { matchProfile } from "@/lib/people";
 import type { Data, View } from "./App";
 import { Button, Card, Field, inputCls, todayIso, useToast, cx } from "./ui";
 
@@ -16,16 +17,35 @@ type Draft = {
   deadline_text: string | null;
   priority: Priority;
   source_context: string;
-  flags: ExtractedTask["flags"];
+  is_group: boolean;
+  check_deadline: boolean;
+  /** The source sentence is not in the notes, so a person must confirm the task first. */
+  needs_confirmation: boolean;
 };
 
-export function matchProfile(name: string | null, profiles: Profile[]): Profile | null {
-  if (!name) return null;
-  const n = name.trim().toLowerCase();
+function toDraft(t: ExtractedTask, profiles: Profile[]): Draft {
+  const person = matchProfile(t.owner_name, profiles);
+  return {
+    key: crypto.randomUUID(),
+    title: t.title,
+    description: t.description,
+    owner_id: person?.id ?? null,
+    owner_name: person ? null : (t.owner_name ?? t.owner_group),
+    is_group: !t.owner_name && !!t.owner_group,
+    deadline: t.deadline,
+    deadline_text: t.deadline_text,
+    priority: t.priority,
+    source_context: t.source_context,
+    check_deadline: t.flags.includes("check_deadline"),
+    needs_confirmation: t.flags.includes("source_not_found"),
+  };
+}
+
+function Warning({ children }: { children: ReactNode }) {
   return (
-    profiles.find((p) => p.full_name.toLowerCase() === n) ??
-    profiles.find((p) => p.full_name.toLowerCase().split(/\s+/)[0] === n.split(/\s+/)[0]) ??
-    null
+    <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-amber-800 ring-1 ring-amber-200">
+      <AlertTriangle size={12} /> {children}
+    </span>
   );
 }
 
@@ -44,6 +64,7 @@ export function NewMeeting({ store, data, refresh, go }: { store: Store; data: D
   const [busy, setBusy] = useState<"extract" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
+  const [possible, setPossible] = useState<ExtractedTask[]>([]);
   const [meta, setMeta] = useState<{ engine: string; warning?: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const assignable = data.profiles;
@@ -65,23 +86,8 @@ export function NewMeeting({ store, data, refresh, go }: { store: Store; data: D
     try {
       const res = await store.extract(notes, date);
       setMeta({ engine: res.engine, warning: res.warning });
-      setDrafts(
-        res.tasks.map((t, i) => {
-          const p = matchProfile(t.owner_name, assignable);
-          return {
-            key: `${Date.now()}-${i}`,
-            title: t.title,
-            description: t.description,
-            owner_id: p?.id ?? null,
-            owner_name: p ? null : t.owner_name,
-            deadline: t.deadline,
-            deadline_text: t.deadline_text,
-            priority: t.priority,
-            source_context: t.source_context,
-            flags: t.flags,
-          };
-        }),
-      );
+      setDrafts(res.tasks.map((t) => toDraft(t, assignable)));
+      setPossible(res.possible);
       if (res.tasks.length === 0) toast("success", "No action items found in these notes");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Extraction failed");
@@ -96,6 +102,7 @@ export function NewMeeting({ store, data, refresh, go }: { store: Store; data: D
     if (!drafts?.length) return;
     if (!title.trim()) return setError("Add a meeting title before saving.");
     if (drafts.some((d) => !d.title.trim())) return setError("Every task needs a title.");
+    if (drafts.some((d) => d.needs_confirmation)) return setError("Confirm or remove the tasks whose source is not in the notes.");
     setError(null);
     setBusy("save");
     try {
@@ -185,7 +192,7 @@ export function NewMeeting({ store, data, refresh, go }: { store: Store; data: D
                 onClick={() =>
                   setDrafts((d) => [
                     ...(d ?? []),
-                    { key: `${Date.now()}`, title: "", description: "", owner_id: null, owner_name: null, deadline: null, deadline_text: null, priority: "medium", source_context: "", flags: [] },
+                    { key: crypto.randomUUID(), title: "", description: "", owner_id: null, owner_name: null, deadline: null, deadline_text: null, priority: "medium", source_context: "", is_group: false, check_deadline: false, needs_confirmation: false },
                   ])
                 }
               >
@@ -198,7 +205,7 @@ export function NewMeeting({ store, data, refresh, go }: { store: Store; data: D
           </div>
           {meta?.warning && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{meta.warning}</p>}
           {drafts.length === 0 && (
-            <Card className="p-6 text-center text-sm text-zinc-500">No genuine action items were found. Nothing was invented. Add a task manually if something was missed.</Card>
+            <Card className="p-6 text-center text-sm text-zinc-500">No action items were found. Add a task yourself if something was missed.</Card>
           )}
           {drafts.map((d) => {
             const needsOwner = !d.owner_id;
@@ -224,7 +231,7 @@ export function NewMeeting({ store, data, refresh, go }: { store: Store; data: D
                     </select>
                   </Field>
                   <Field label="Deadline">
-                    <input type="date" className={cx(inputCls, needsDeadline && "border-amber-400")} value={d.deadline ?? ""} onChange={(e) => update(d.key, { deadline: e.target.value || null })} />
+                    <input type="date" className={cx(inputCls, needsDeadline && "border-amber-400")} value={d.deadline ?? ""} onChange={(e) => update(d.key, { deadline: e.target.value || null, check_deadline: false })} />
                   </Field>
                   <Field label="Priority">
                     <select className={inputCls} value={d.priority} onChange={(e) => update(d.key, { priority: e.target.value as Priority })}>
@@ -248,14 +255,19 @@ export function NewMeeting({ store, data, refresh, go }: { store: Store; data: D
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                   {needsOwner && (
-                    <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-amber-800 ring-1 ring-amber-200">
-                      <AlertTriangle size={12} /> {d.owner_name ? `“${d.owner_name}” isn't a registered user: assign someone` : "No owner mentioned"}
-                    </span>
+                    <Warning>
+                      {!d.owner_name ? "No owner mentioned" : d.is_group ? `“${d.owner_name}” is a group: choose one person` : `Not sure who “${d.owner_name}” is: choose a person`}
+                    </Warning>
                   )}
-                  {needsDeadline && (
-                    <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-amber-800 ring-1 ring-amber-200">
-                      <AlertTriangle size={12} /> {d.deadline_text ? `Ambiguous deadline “${d.deadline_text}”: pick a date` : "No deadline mentioned"}
-                    </span>
+                  {needsDeadline && <Warning>{d.deadline_text ? `Unclear deadline “${d.deadline_text}”: pick a date` : "No deadline mentioned"}</Warning>}
+                  {d.check_deadline && <Warning>Check this date against the notes</Warning>}
+                  {d.needs_confirmation && (
+                    <>
+                      <Warning>This source is not in the notes</Warning>
+                      <button className="font-medium text-indigo-600 hover:underline" onClick={() => update(d.key, { needs_confirmation: false })}>
+                        Keep it anyway
+                      </button>
+                    </>
                   )}
                   {d.deadline && d.deadline_text && <span className="text-zinc-500">Interpreted “{d.deadline_text}” from the meeting date</span>}
                   {d.source_context && (
@@ -267,6 +279,29 @@ export function NewMeeting({ store, data, refresh, go }: { store: Store; data: D
               </Card>
             );
           })}
+          {possible.length > 0 && (
+            <Card className="p-4">
+              <h3 className="text-sm font-semibold text-zinc-900">Possible tasks we left out</h3>
+              <p className="mt-0.5 text-xs text-zinc-500">The AI skipped these sentences, but they read like tasks.</p>
+              <ul className="mt-2 divide-y divide-zinc-100">
+                {possible.map((t) => (
+                  <li key={t.source_context} className="flex items-center justify-between gap-3 py-2">
+                    <span className="min-w-0 text-sm text-zinc-700">{t.source_context}</span>
+                    <Button
+                      variant="secondary"
+                      aria-label={`Add task: ${t.title}`}
+                      onClick={() => {
+                        setDrafts((d) => [...(d ?? []), toDraft(t, assignable)]);
+                        setPossible((p) => p.filter((x) => x !== t));
+                      }}
+                    >
+                      <Plus size={16} /> Add
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
         </section>
       )}
     </div>

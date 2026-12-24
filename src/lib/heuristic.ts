@@ -1,18 +1,39 @@
 // Deterministic rule-based extractor. Used when no LLM key is configured or the
-// LLM response is unusable. Conservative by design: it prefers missing a task
-// over inventing one.
+// LLM response is unusable, and to double-check the LLM. Conservative by design:
+// it prefers missing a task over inventing one.
 import { findDeadline } from "./dates";
 import type { ExtractedTask } from "./types";
 
 const MODAL = /\b(will|shall|should|must|needs? to|has to|have to|is going to|are going to|to)\b/i;
 const NON_ACTION = /^(we )?(discussed|talked|reviewed|noted|agreed that|decided|the team discussed|there was)\b/i;
-const NON_PERSON = new Set(["we", "i", "it", "they", "this", "that", "there", "everyone", "someone", "the", "team", "you"]);
+const REFUSAL = /\b(?:won['’]t|shouldn['’]t|mustn['’]t|can['’]t|cannot|(?:will|shall|should|must|need|does|do|is|are)\s+(?:not|never))\b/i;
+/** What follows "will" in a prediction: "sales will grow" is not something anyone was asked to do. */
+const FORECAST = /^(?:grow|increase|decrease|rise|fall|drop|happen|remain|stay|become|cost|expire|be (?:available|ready|closed|open|higher|lower|difficult|easy|better|worse))\b/i;
+const NON_PERSON = new Set(["we", "i", "it", "they", "he", "she", "this", "that", "these", "those", "there", "everyone", "someone", "nobody", "somebody", "anyone", "all", "the", "you", "who", "what", "which"]);
+/** Departments and things that sit where a name would. */
+const GROUP = /^(?:the\s+)?((?:[\w-]+\s+){0,2}(?:team|group|department|committee)|marketing|sales|finance|engineering|design|operations|management|support|legal|hr|qa)$/i;
+const THING = /^(?:the|a|an|our|their|his|her|my)\s|^(?:costs?|prices?|revenue|users?|customers?|clients?|servers?|apps?|website|project|product|meeting|launch|release|traffic|budget)$/i;
+const NAME = String.raw`[\p{L}][\p{L}'’.-]*(?:\s+[\p{Lu}][\p{L}'’.-]*)?`;
+const PEOPLE = new RegExp(String.raw`^${NAME}(?:(?:\s*,\s*|\s+and\s+|\s*&\s*)${NAME})*$`, "u");
+const REPORTED = /^(.+?)\s+(?:said|says|mentioned|promised|agreed|confirmed)(?:\s+that)?(?:\s+(?:he|she|they|i))?$/i;
+
+/** A full stop after a shortened month ("Dec. 25") does not end a sentence. */
+const SENTENCE_BREAK = /\r?\n|(?<=[.!?;])(?<!\b(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.)\s+/i;
 
 export function splitSentences(notes: string): string[] {
   return notes
-    .split(/\r?\n|(?<=[.!?;])\s+/)
+    .split(SENTENCE_BREAK)
     .map((s) => s.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim())
     .filter((s) => s.length > 3);
+}
+
+function readPeople(subject: string): string | null {
+  if (!PEOPLE.test(subject) || THING.test(subject)) return null;
+  const names = subject.split(/\s*,\s*|\s+and\s+|\s*&\s*/i);
+  if (names.some((n) => NON_PERSON.has(n.toLowerCase()) || GROUP.test(n) || THING.test(n))) return null;
+  // Several lower-case words are an ordinary phrase, not a list of people.
+  if (names.length === 1 && /^\p{Ll}.*\s/u.test(subject)) return null;
+  return names.map((n) => n[0].toUpperCase() + n.slice(1)).join(" and ");
 }
 
 export function heuristicExtract(notes: string, meetingDate: string): ExtractedTask[] {
@@ -21,44 +42,48 @@ export function heuristicExtract(notes: string, meetingDate: string): ExtractedT
     const sentence = raw.replace(/^(action( item)?|todo|ai)\s*[:\-]\s*/i, "");
     const explicitAction = sentence !== raw;
     if (NON_ACTION.test(sentence) && !explicitAction) continue;
+    if (REFUSAL.test(sentence)) continue;
 
     const mm = sentence.match(MODAL);
     if (!mm && !explicitAction) continue;
     // "to" alone only counts as "Name to do X" (e.g. "Rahul to send the deck").
-    if (mm && mm[1].toLowerCase() === "to" && !/^[A-Z][a-z]+\s+to\s/.test(sentence) && !explicitAction) continue;
+    if (mm && mm[1].toLowerCase() === "to" && !/^[A-Z][a-z]+(?:\s+(?:and\s+)?[A-Z][a-z]+)*\s+to\s/.test(sentence) && !explicitAction) continue;
 
     let subject = mm ? sentence.slice(0, mm.index).trim() : "";
     let predicate = mm ? sentence.slice((mm.index ?? 0) + mm[0].length).trim() : sentence;
+    if (FORECAST.test(predicate)) continue;
+    subject = subject.match(REPORTED)?.[1] ?? subject;
 
+    const group = subject.match(GROUP)?.[1] ?? null;
     let owner: string | null = null;
     const at = sentence.match(/@([A-Z][\w-]*)/);
     if (at) owner = at[1];
-    else if (/^[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?$/.test(subject) && !NON_PERSON.has(subject.toLowerCase())) owner = subject;
-    else {
-      const assigned = sentence.match(/\b(?:assigned to|owner:?)\s+([A-Z][a-z]+)/);
-      if (assigned) owner = assigned[1];
-    }
+    else if (!group) owner = readPeople(subject) ?? sentence.match(/\b(?:assigned to|owner:?)\s+([A-Z][a-z]+)/)?.[1] ?? null;
     if (!owner && /^(we|i|you)$/i.test(subject)) subject = "";
 
     const dl = findDeadline(sentence, meetingDate);
     if (dl) {
-      const re = new RegExp("\\s*\\b(by|on|before|due)?\\s*" + dl.phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
+      const re = new RegExp("\\s*\\b(by|on|before|due)?\\s*(the\\s+)?" + dl.phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
       predicate = predicate.replace(re, "");
     }
-    predicate = predicate.replace(/[.!;,\s]+$/, "").replace(/^(be )?(also )?/i, "");
+    predicate = predicate
+      .replace(/\s*\((?:urgent|asap|critical|high priority|low priority)\)/i, "")
+      .replace(/[.!;,\s]+$/, "")
+      .replace(/^(be )?(also )?/i, "");
     if (predicate.length < 3) continue;
     const title = predicate[0].toUpperCase() + predicate.slice(1);
     const lower = sentence.toLowerCase();
-    const priority = /\b(urgent|asap|critical|blocker|high priority)\b/.test(lower) ? "high" : /\blow priority|nice to have\b/.test(lower) ? "low" : "medium";
+    const priority = /\b(urgent|asap|critical|blocker|high priority)\b/.test(lower) ? "high" : /\b(low priority|nice to have)\b/.test(lower) ? "low" : "medium";
 
     out.push({
       title: title.slice(0, 300),
       description: subject && !owner ? `${subject} ${mm?.[0] ?? ""} ${predicate}`.replace(/\s+/g, " ").trim() : "",
       owner_name: owner,
+      owner_group: group,
       deadline: dl?.date ?? null,
       deadline_text: dl?.phrase ?? null,
       priority,
-      source_context: raw,
+      source_context: raw.slice(0, 1000),
       status: "pending",
       flags: [],
     });

@@ -1,13 +1,17 @@
-import { errorResponse, requireUser, HttpError } from "@/lib/server-auth";
+import { DatabaseError, errorResponse, requireUser, HttpError } from "@/lib/server-auth";
 import { CreateMeetingSchema } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
+const COLUMNS = "id, title, meeting_date, created_by, created_at";
+
+// Employees see that a meeting exists, never its notes.
 export async function GET(req: Request) {
   try {
-    const { db } = await requireUser(req);
-    const { data, error } = await db.from("meetings").select("*").order("meeting_date", { ascending: false }).limit(200);
-    if (error) throw new HttpError(400, error.message);
+    const { db, role } = await requireUser(req);
+    const columns = role === "admin" ? `${COLUMNS}, original_notes` : COLUMNS;
+    const { data, error } = await db.from("meetings").select(columns).order("meeting_date", { ascending: false }).limit(200);
+    if (error) throw new DatabaseError(error);
     return Response.json(data);
   } catch (e) {
     return errorResponse(e);
@@ -27,7 +31,7 @@ export async function POST(req: Request) {
       p_notes: m.original_notes,
       p_tasks: m.tasks,
     });
-    if (error) throw new HttpError(400, error.message);
+    if (error) throw new DatabaseError(error);
     return Response.json({ id: data }, { status: 201 });
   } catch (e) {
     return errorResponse(e);

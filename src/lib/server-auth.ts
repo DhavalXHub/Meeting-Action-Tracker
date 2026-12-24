@@ -39,16 +39,38 @@ export async function requireUser(req: Request, needRole?: Role): Promise<AuthCo
   return { userId: data.user.id, role, db };
 }
 
+const UNEXPECTED = "Something went wrong on our side. Please try again.";
+
+/** A failed query. The browser gets a general message; the details stay in the server log. */
+export class DatabaseError extends HttpError {
+  constructor(public details: { code?: string; message: string }) {
+    const code = details.code ?? "";
+    const [status, message]: [number, string] =
+      code === "42501"
+        ? [403, "You do not have permission to do this"]
+        : /^2[23]/.test(code)
+          ? [400, "Some of the values are not valid"]
+          : [500, UNEXPECTED];
+    super(status, message);
+  }
+}
+
 export function errorResponse(e: unknown) {
-  if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
-  console.error(e);
-  return Response.json({ error: "Unexpected server error" }, { status: 500 });
+  if (e instanceof HttpError && !(e instanceof DatabaseError)) return Response.json({ error: e.message }, { status: e.status });
+  const request_id = crypto.randomUUID();
+  if (e instanceof DatabaseError) {
+    console.error(JSON.stringify({ request_id, code: e.details.code, message: e.details.message }));
+    return Response.json({ error: e.message, request_id }, { status: e.status });
+  }
+  console.error(request_id, e);
+  return Response.json({ error: UNEXPECTED, request_id }, { status: 500 });
 }
 
 // Best-effort per-instance rate limit for the extraction endpoint.
 const hits = new Map<string, { n: number; t: number }>();
 export function rateLimit(key: string, max = 20, windowMs = 60_000) {
   const now = Date.now();
+  if (hits.size > 5_000) for (const [k, v] of hits) if (now - v.t > windowMs) hits.delete(k);
   const h = hits.get(key);
   if (!h || now - h.t > windowMs) hits.set(key, { n: 1, t: now });
   else if (++h.n > max) throw new HttpError(429, "Too many requests, please wait a minute");

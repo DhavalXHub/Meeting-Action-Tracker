@@ -1,4 +1,4 @@
-import { errorResponse, requireUser, HttpError } from "@/lib/server-auth";
+import { DatabaseError, errorResponse, requireUser, HttpError } from "@/lib/server-auth";
 import { TaskPatchSchema } from "@/lib/types";
 import { z } from "zod";
 
@@ -21,7 +21,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     let q = db.from("tasks").update(patch).eq("id", id.data);
     if (role !== "admin") q = q.eq("owner_id", userId);
     const { data, error } = await q.select().maybeSingle();
-    if (error) throw new HttpError(400, error.message);
+    if (error) throw new DatabaseError(error);
     if (!data) throw new HttpError(404, "Task not found or not permitted");
     return Response.json(data);
   } catch (e) {
@@ -35,7 +35,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
     const id = Id.safeParse((await ctx.params).id);
     if (!id.success) throw new HttpError(400, "Invalid task id");
     const { data, error } = await db.from("tasks").delete().eq("id", id.data).select("id");
-    if (error) throw new HttpError(400, error.message);
+    if (error) throw new DatabaseError(error);
     if (!data?.length) throw new HttpError(404, "Task not found");
     return new Response(null, { status: 204 });
   } catch (e) {
