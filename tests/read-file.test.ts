@@ -12,6 +12,12 @@ test("SRT with Windows line ends and named speakers", () => {
   assert.equal(captionsToText("1\r\n00:00:01,000 --> 00:00:02,000\r\nRahul: Hello\r\n\r\n2\r\n00:00:02,000 --> 00:00:03,000\r\nthere"), "Rahul: Hello there");
 });
 
+test("caption tags go, but signs in ordinary sentences stay", () => {
+  const vtt = 'WEBVTT\n\n00:01.000 --> 00:02.000\n<v Rahul>I will <b>retry</b> <00:01.500><c.loud>if x < 5 and y > 3</c>';
+  assert.equal(captionsToText(vtt), "Rahul: I will retry if x < 5 and y > 3");
+  assert.equal(captionsToText('1\n00:00:01,000 --> 00:00:02,000\n<font color="red">Call <i>Priya</i></font>'), "Call Priya");
+});
+
 const docx = (xml: string) => zipSync({ "word/document.xml": strToU8(xml), "word/other.xml": strToU8("ignored") });
 
 test("Word text keeps paragraphs and decodes characters", () => {

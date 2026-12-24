@@ -4,6 +4,8 @@ import { LIMITS } from "./types";
 export const ACCEPTED_FILES = ".txt,.md,.markdown,.vtt,.srt,.docx,.pdf";
 const MAX_UNPACKED = 20_000_000;
 const MAX_PDF_PAGES = 100;
+// Only the tags and times that captions use, so "x < 5 and y > 3" keeps its words.
+const CAPTION_TAG = /<\/?(?:v|c|b|i|u|ruby|rt|lang|font)(?:[.\s][^<>]*)?>|<[\d:.]+>/gi;
 
 /** Drops cue numbers and times from subtitles, keeps speakers, and joins lines the same person said in a row. */
 export function captionsToText(captions: string): string {
@@ -15,7 +17,7 @@ export function captionsToText(captions: string): string {
     if (time === -1) continue;
     for (const raw of lines.slice(time + 1)) {
       const voice = raw.match(/^<v(?:\.[^\s>]*)?\s+([^>]+)>/);
-      const text = raw.replace(/<[^>]*>/g, "").trim();
+      const text = raw.replace(CAPTION_TAG, "").trim();
       if (!text) continue;
       const named = voice ? null : text.match(/^([\p{L}][\p{L} .'-]{0,40}):\s+(.+)$/u);
       const speaker = (voice?.[1] ?? named?.[1] ?? "").trim();
