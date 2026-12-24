@@ -3,13 +3,13 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import type { Task } from "../src/lib/types";
 import { locateSource, postProcess, similarOpenTask } from "../src/lib/checks";
-import { extractTasks } from "../src/lib/extract";
+import { extractFromNotes } from "../src/lib/extract";
 import type { ExtractedTask } from "../src/lib/types";
 
 const MEETING = "2026-12-16";
 const task = (over: Partial<ExtractedTask>): ExtractedTask => ({
   title: "Send report", description: "", owner_name: null, owner_group: null, deadline: null, deadline_text: null,
-  priority: "medium", source_context: "", status: "pending", flags: [], ...over,
+  priority: "medium", source_context: "", flags: [], ...over,
 });
 
 test("the same title for two people stays two tasks", () => {
@@ -54,7 +54,7 @@ test("a task the AI skipped is offered as a possible task, never lost silently",
   const reply = { tasks: [{ title: "Complete payment integration", owner_name: "Rahul", deadline_text: "by Friday", deadline: "2026-12-18", source_context: "Rahul will complete payment integration by Friday." }] };
   const fetchMock = mock.method(globalThis, "fetch", async () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }));
   try {
-    const r = await extractTasks("Rahul will complete payment integration by Friday.\nThe design team should review the UI next week.", MEETING);
+    const r = await extractFromNotes("Rahul will complete payment integration by Friday.\nThe design team should review the UI next week.", MEETING);
     assert.equal(r.engine, "gemini");
     assert.equal(r.tasks.length, 1);
     assert.deepEqual(r.possible.map((t) => t.title), ["Review the UI"]);
